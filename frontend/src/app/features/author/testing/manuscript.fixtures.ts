@@ -3,7 +3,7 @@ import { Paginated } from '../../../core/models/paginated.model';
 
 /** Datos de ejemplo del módulo Autor para las pruebas. */
 export const AUTHOR_ANA: ManuscriptAuthor = {
-  full_name: 'Ana López',
+  full_name: 'Richard López',
   email: 'a.lopez@unl.edu.ec',
   affiliation: 'Universidad Nacional de Loja',
   is_corresponding: true,

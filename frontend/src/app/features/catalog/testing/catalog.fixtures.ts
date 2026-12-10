@@ -7,7 +7,7 @@ export function buildArticle(overrides: Partial<CatalogArticle> = {}): CatalogAr
     code: 'GPC-2026-000001',
     title: 'Glaciares tropicales del Chimborazo',
     authors: [
-      { full_name: 'Ana Lucía Torres', affiliation: 'Universidad Nacional de Loja' },
+      { full_name: 'Richard Lucía Torres', affiliation: 'Universidad Nacional de Loja' },
       { full_name: 'Bruno Díaz', affiliation: 'UTPL' },
     ],
     abstract: 'Estudio del retroceso glaciar entre 2000 y 2025.',

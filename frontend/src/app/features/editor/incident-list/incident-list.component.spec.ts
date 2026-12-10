@@ -433,13 +433,13 @@ describe('IncidentListComponent', () => {
     it('no ofrece ninguna acción hacia el Autor ni muestra su contacto', async () => {
       const leaky = {
         ...buildIncident(),
-        authors: [{ full_name: 'Ana López Reservada', email: 'ana@unl.edu.ec' }],
+        authors: [{ full_name: 'Richard López Reservada', email: 'richard@unl.edu.ec' }],
       } as Incident;
 
       const { element } = await render([leaky]);
 
-      expect(element.innerHTML).not.toContain('Ana López Reservada');
-      expect(element.innerHTML).not.toContain('ana@unl.edu.ec');
+      expect(element.innerHTML).not.toContain('Richard López Reservada');
+      expect(element.innerHTML).not.toContain('richard@unl.edu.ec');
       const actions = Array.from(element.querySelectorAll('button, a')).map((e) => text(e));
       expect(actions.join(' | ')).not.toMatch(/notificar|avisar al autor|contactar/i);
     });

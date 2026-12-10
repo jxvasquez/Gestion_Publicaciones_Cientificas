@@ -70,7 +70,7 @@ describe('SubmissionInboxComponent', () => {
           buildSubmissionRow({
             code: 'GPC-2026-000007',
             title: 'Suelos del páramo',
-            corresponding_author: 'Ana López',
+            corresponding_author: 'Richard López',
             area: 'Edafología',
             current_version: 2,
             current_round: 1,
@@ -85,7 +85,7 @@ describe('SubmissionInboxComponent', () => {
       );
       expect(cells[0]).toBe('GPC-2026-000007');
       expect(cells[1]).toBe('Suelos del páramo');
-      expect(cells[2]).toBe('Ana López');
+      expect(cells[2]).toBe('Richard López');
       expect(cells[3]).toBe('Edafología');
       // 15:30 UTC en la zona institucional (UTC-5) son las 10:30.
       expect(cells[4]).toBe('21/10/2026 10:30');

@@ -22,7 +22,7 @@ import {
   ManuscriptSnapshot,
   isEditable,
 } from '../../../core/models/manuscript.model';
-import { ManuscriptService } from '../../../core/services/manuscript.service';
+import { AuthorManuscriptService } from '../services/author-manuscript.service';
 import { ErrorStateComponent } from '../../../shared/components/error-state.component';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner.component';
 import { StatusBadgeComponent } from '../../../shared/components/status-badge.component';
@@ -352,22 +352,22 @@ function keywordsRequired(control: AbstractControl): ValidationErrors | null {
   `,
   styles: `
     .card {
-      margin: 1rem 0;
-      padding: 1rem 1.25rem;
-      background: var(--gpc-surface-alt);
-      border: 1px solid var(--gpc-border);
-      border-radius: var(--gpc-radius);
+      margin: var(--space-4) 0;
+      padding: var(--space-4) var(--space-5);
+      background: var(--color-surface-alt);
+      border: var(--border-width) solid var(--color-border-subtle);
+      border-radius: var(--radius-md);
     }
     .card > legend {
       padding: 0 0.5rem;
       font-weight: 700;
-      color: var(--gpc-primary-900);
+      color: var(--color-primary-900);
     }
     .field {
       display: flex;
       flex: 1 1 14rem;
       flex-direction: column;
-      gap: 0.25rem;
+      gap: var(--space-1);
       margin-bottom: 0.875rem;
     }
     .field label {
@@ -376,14 +376,14 @@ function keywordsRequired(control: AbstractControl): ValidationErrors | null {
     }
     .field input,
     .field textarea {
-      padding: 0.5rem 0.625rem;
-      border: 1px solid var(--gpc-border);
-      border-radius: var(--gpc-radius);
+      padding: var(--space-2) var(--space-3);
+      border: var(--border-width) solid var(--color-border-subtle);
+      border-radius: var(--radius-md);
       font: inherit;
     }
     .field input[aria-invalid='true'],
     .field textarea[aria-invalid='true'] {
-      border-color: var(--gpc-danger-700);
+      border-color: var(--color-danger-700);
     }
     .field-row {
       display: flex;
@@ -392,26 +392,26 @@ function keywordsRequired(control: AbstractControl): ValidationErrors | null {
     }
     .field__hint {
       margin: 0;
-      font-size: 0.8125rem;
-      color: var(--gpc-text-muted);
+      font-size: var(--font-size-sm);
+      color: var(--color-text-muted);
     }
     .field__error {
       margin: 0;
-      font-size: 0.8125rem;
-      color: var(--gpc-danger-700);
+      font-size: var(--font-size-sm);
+      color: var(--color-danger-700);
     }
     .roster-errors {
       margin: 0 0 0.75rem;
-      padding-left: 1.25rem;
-      color: var(--gpc-danger-700);
-      font-size: 0.875rem;
+      padding-left: var(--space-5);
+      color: var(--color-danger-700);
+      font-size: var(--font-size-sm);
     }
     .author {
       margin: 0 0 1rem;
       padding: 0.75rem 1rem;
-      border: 1px solid var(--gpc-border);
-      border-radius: var(--gpc-radius);
-      background: var(--gpc-primary-50);
+      border: var(--border-width) solid var(--color-border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--color-primary-50);
     }
     .author > legend {
       padding: 0 0.5rem;
@@ -422,44 +422,44 @@ function keywordsRequired(control: AbstractControl): ValidationErrors | null {
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
+      gap: var(--space-2);
     }
     .author__responsible {
       display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: var(--space-2);
       font-weight: 600;
     }
     .form-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.75rem;
+      gap: var(--space-3);
     }
     .notice {
-      margin: 1rem 0;
+      margin: var(--space-4) 0;
       padding: 0.75rem 1rem;
-      border-radius: var(--gpc-radius);
+      border-radius: var(--radius-md);
       border: 1px solid;
     }
     .notice p,
     .notice ul {
-      margin: 0 0 0.5rem;
+      margin: 0 0 var(--space-2);
     }
     .notice--warning {
-      background: var(--gpc-warning-100);
-      border-color: var(--gpc-warning-800);
-      color: var(--gpc-warning-800);
+      background: var(--color-warning-100);
+      border-color: var(--color-warning-800);
+      color: var(--color-warning-800);
     }
     .notice--danger {
-      background: var(--gpc-danger-100);
-      border-color: var(--gpc-danger-700);
-      color: var(--gpc-danger-700);
+      background: var(--color-danger-100);
+      border-color: var(--color-danger-700);
+      color: var(--color-danger-700);
     }
   `,
 })
 export class ManuscriptFormComponent implements UnsavedChangesAware {
   private readonly formBuilder = inject(NonNullableFormBuilder);
-  private readonly service = inject(ManuscriptService);
+  private readonly service = inject(AuthorManuscriptService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthStore);

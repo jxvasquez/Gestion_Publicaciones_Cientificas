@@ -133,8 +133,8 @@ describe('EvaluationHistoryComponent', () => {
     it('no pinta datos de autoría ni el texto del Editor aunque la respuesta los trajera', async () => {
       const leaky = {
         ...buildHistoryRow(),
-        authors: [{ full_name: 'Ana López Reservada', email: 'ana@unl.edu.ec' }],
-        created_by: 'ana@unl.edu.ec',
+        authors: [{ full_name: 'Richard López Reservada', email: 'richard@unl.edu.ec' }],
+        created_by: 'richard@unl.edu.ec',
         editorial_result: {
           decision: 'REJECTED',
           decided_at: '2026-10-26T15:00:00Z',
@@ -146,8 +146,8 @@ describe('EvaluationHistoryComponent', () => {
       const { element } = await render([leaky]);
 
       const html = element.innerHTML;
-      expect(html).not.toContain('Ana López Reservada');
-      expect(html).not.toContain('ana@unl.edu.ec');
+      expect(html).not.toContain('Richard López Reservada');
+      expect(html).not.toContain('richard@unl.edu.ec');
       expect(html).not.toContain('Justificación interna');
       expect(html).not.toContain('Observaciones para el Autor');
     });

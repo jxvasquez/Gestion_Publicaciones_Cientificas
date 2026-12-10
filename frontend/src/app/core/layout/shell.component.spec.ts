@@ -49,9 +49,9 @@ describe('ShellComponent', () => {
         institutional_id: 'INST-0001',
         username: 'a.lopez',
         email: 'a.lopez@unl.edu.ec',
-        first_name: 'Ana',
+        first_name: 'Richard',
         last_name: 'López',
-        full_name: 'Ana López',
+        full_name: 'Richard López',
       },
       roles: ['AUTHOR', 'EDITOR'],
       access: 'access-1',
@@ -62,7 +62,7 @@ describe('ShellComponent', () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
 
-    expect(element.textContent).toContain('Ana López');
+    expect(element.textContent).toContain('Richard López');
     expect(element.textContent).toContain('Autor');
     expect(element.textContent).toContain('Editor');
   });
@@ -104,9 +104,9 @@ describe('ShellComponent', () => {
         institutional_id: 'INST-0001',
         username: 'a.lopez',
         email: 'a.lopez@unl.edu.ec',
-        first_name: 'Ana',
+        first_name: 'Richard',
         last_name: 'López',
-        full_name: 'Ana López',
+        full_name: 'Richard López',
       },
       roles: ['EDITOR'],
       access: 'access-1',
@@ -224,7 +224,7 @@ describe('ShellComponent', () => {
       fixture.detectChanges();
 
       expect(bell(fixture).getAttribute('aria-label')).toBe('Avisos: sin notificaciones sin leer');
-      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Ana López');
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Richard López');
     });
   });
 });

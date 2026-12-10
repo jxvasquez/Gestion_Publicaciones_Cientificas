@@ -9,9 +9,9 @@ const USER: SessionUser = {
   institutional_id: 'INST-0001',
   username: 'a.lopez',
   email: 'a.lopez@unl.edu.ec',
-  first_name: 'Ana',
+  first_name: 'Richard',
   last_name: 'López',
-  full_name: 'Ana López',
+  full_name: 'Richard López',
 };
 
 describe('AuthStore', () => {
@@ -35,7 +35,7 @@ describe('AuthStore', () => {
   it('setSession guarda identidad, roles y access token en memoria', () => {
     store.setSession({ user: USER, roles: ['AUTHOR', 'EDITOR'], access: 'access-1' });
 
-    expect(store.user()?.full_name).toBe('Ana López');
+    expect(store.user()?.full_name).toBe('Richard López');
     expect(store.roles()).toEqual(['AUTHOR', 'EDITOR']);
     expect(store.accessToken()).toBe('access-1');
     expect(store.status()).toBe<AuthStatus>('authenticated');

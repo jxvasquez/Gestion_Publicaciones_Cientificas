@@ -113,7 +113,7 @@ describe('ManuscriptDetailComponent', () => {
 
       const rows = Array.from(element.querySelectorAll('table.authors tbody tr'));
       expect(rows.length).toBe(2);
-      expect(text(rows[0] as HTMLElement)).toContain('Ana López');
+      expect(text(rows[0] as HTMLElement)).toContain('Richard López');
       expect(text(rows[0] as HTMLElement)).toContain('Responsable');
       expect(text(rows[0] as HTMLElement)).toContain('Universidad Nacional de Loja');
       expect(text(rows[1] as HTMLElement)).toContain('luis@otra.edu');

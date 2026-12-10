@@ -69,55 +69,10 @@ export const routes: Routes = [
       },
       {
         path: 'author/manuscripts',
-        title: 'Mis manuscritos',
         canActivate: [rolesGuard],
         data: { roles: ['AUTHOR'] as Role[] },
-        loadComponent: () =>
-          import('./features/author/manuscript-list/manuscript-list.component').then(
-            (m) => m.ManuscriptListComponent,
-          ),
-      },
-      {
-        path: 'author/manuscripts/new',
-        title: 'Nuevo manuscrito',
-        canActivate: [rolesGuard],
-        canDeactivate: [unsavedChangesGuard],
-        data: { roles: ['AUTHOR'] as Role[] },
-        loadComponent: () =>
-          import('./features/author/manuscript-form/manuscript-form.component').then(
-            (m) => m.ManuscriptFormComponent,
-          ),
-      },
-      {
-        path: 'author/manuscripts/:id',
-        title: 'Detalle del manuscrito',
-        canActivate: [rolesGuard],
-        data: { roles: ['AUTHOR'] as Role[] },
-        loadComponent: () =>
-          import('./features/author/manuscript-detail/manuscript-detail.component').then(
-            (m) => m.ManuscriptDetailComponent,
-          ),
-      },
-      {
-        path: 'author/manuscripts/:id/edit',
-        title: 'Editar manuscrito',
-        canActivate: [rolesGuard],
-        canDeactivate: [unsavedChangesGuard],
-        data: { roles: ['AUTHOR'] as Role[] },
-        loadComponent: () =>
-          import('./features/author/manuscript-form/manuscript-form.component').then(
-            (m) => m.ManuscriptFormComponent,
-          ),
-      },
-      {
-        path: 'author/manuscripts/:id/history',
-        title: 'Historial de versiones',
-        canActivate: [rolesGuard],
-        data: { roles: ['AUTHOR'] as Role[] },
-        loadComponent: () =>
-          import('./features/author/version-history/version-history.component').then(
-            (m) => m.VersionHistoryComponent,
-          ),
+        loadChildren: () =>
+          import('./features/author/author.routes').then((m) => m.AUTHOR_ROUTES),
       },
       {
         path: 'editor/submissions',

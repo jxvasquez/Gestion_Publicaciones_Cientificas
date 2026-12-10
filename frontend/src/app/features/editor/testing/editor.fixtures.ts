@@ -22,7 +22,7 @@ export function buildSubmissionRow(overrides: Partial<SubmissionRow> = {}): Subm
     status: 'SUBMITTED',
     current_round: 0,
     current_version: 1,
-    corresponding_author: 'Ana López',
+    corresponding_author: 'Richard López',
     submitted_at: '2026-10-21T15:30:00Z',
     created_at: '2026-10-20T15:30:00Z',
     ...overrides,
@@ -53,7 +53,7 @@ export function buildSubmissionDetail(overrides: Partial<SubmissionDetail> = {})
     withdrawal_reason: null,
     authors: [
       {
-        full_name: 'Ana López',
+        full_name: 'Richard López',
         email: 'a.lopez@unl.edu.ec',
         affiliation: 'Universidad Nacional de Loja',
         is_corresponding: true,
@@ -214,7 +214,7 @@ export function buildIncident(overrides: Partial<Incident> = {}): Incident {
     id: 'i-1',
     status: 'OPEN',
     report_type: 'IDENTITY_LEAK',
-    description: 'La portada del PDF trae el nombre de una autora.',
+    description: 'La portada del PDF trae el nombre de una autor.',
     manuscript: 's-1',
     manuscript_code: 'GPC-2026-000001',
     manuscript_title: 'Efecto del clima en cultivos andinos',

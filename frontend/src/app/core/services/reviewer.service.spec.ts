@@ -365,11 +365,11 @@ describe('ReviewerService', () => {
         .subscribe((value) => (filename = value.filename));
 
       http.expectOne('/api/v1/reviewer/assignments/a-1/document/').flush(PDF, {
-        headers: { 'Content-Disposition': 'attachment; filename="ana-lopez-articulo.pdf"' },
+        headers: { 'Content-Disposition': 'attachment; filename="richard-lopez-articulo.pdf"' },
       });
 
       expect(filename).toBe('manuscript-GPC-2026-000001-v3.pdf');
-      expect(filename).not.toContain('ana');
+      expect(filename).not.toContain('richard');
     });
 
     it('un 410 con cuerpo Blob se convierte al envelope del backend', async () => {

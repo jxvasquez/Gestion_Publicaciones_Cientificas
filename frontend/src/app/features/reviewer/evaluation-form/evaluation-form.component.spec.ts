@@ -802,13 +802,13 @@ describe('EvaluationFormComponent', () => {
     it('no pinta datos de autoría aunque la respuesta los trajera', async () => {
       const leaky = {
         ...buildAssignmentDetail(),
-        authors: [{ full_name: 'Ana López Reservada', email: 'ana@unl.edu.ec' }],
+        authors: [{ full_name: 'Richard López Reservada', email: 'richard@unl.edu.ec' }],
       } as ReviewerAssignmentDetail;
 
       const { element } = await open(buildReviewerEvaluation(), '"0"', leaky);
 
-      expect(element.innerHTML).not.toContain('Ana López Reservada');
-      expect(element.innerHTML).not.toContain('ana@unl.edu.ec');
+      expect(element.innerHTML).not.toContain('Richard López Reservada');
+      expect(element.innerHTML).not.toContain('richard@unl.edu.ec');
     });
   });
 });

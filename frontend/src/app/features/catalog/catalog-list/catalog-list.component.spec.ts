@@ -84,9 +84,9 @@ describe('CatalogListComponent', () => {
         institutional_id: 'INST-1',
         username: 'a.lopez',
         email: 'a.lopez@unl.edu.ec',
-        first_name: 'Ana',
+        first_name: 'Richard',
         last_name: 'López',
-        full_name: 'Ana López',
+        full_name: 'Richard López',
       },
       roles: ['AUTHOR'],
       access: 'token-vigente',
@@ -118,7 +118,7 @@ describe('CatalogListComponent', () => {
       const card = cards(element)[0];
       expect(text(card.querySelector('h2'))).toBe('Glaciares tropicales del Chimborazo');
       expect(card.querySelector('h2 a')!.getAttribute('href')).toBe('/catalog/GPC-2026-000001');
-      expect(text(card.querySelector('.article__authors'))).toBe('Ana Lucía Torres; Bruno Díaz');
+      expect(text(card.querySelector('.article__authors'))).toBe('Richard Lucía Torres; Bruno Díaz');
       expect(text(card.querySelector('.article__meta'))).toBe(
         'GPC-2026-000001 · Agronomía · Español · Publicado el 22/10/2026',
       );

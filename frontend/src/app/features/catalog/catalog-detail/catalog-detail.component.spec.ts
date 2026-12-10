@@ -109,7 +109,7 @@ describe('CatalogDetailComponent', () => {
 
       const authors = Array.from(element.querySelectorAll('.authors li')).map((li) => text(li));
       expect(authors).toEqual([
-        'Ana Lucía Torres Universidad Nacional de Loja',
+        'Richard Lucía Torres Universidad Nacional de Loja',
         'Bruno Díaz UTPL',
       ]);
       expect(text(element.querySelector('.detail__abstract'))).toBe(
@@ -146,9 +146,9 @@ describe('CatalogDetailComponent', () => {
           institutional_id: 'INST-1',
           username: 'a.lopez',
           email: 'a.lopez@unl.edu.ec',
-          first_name: 'Ana',
+          first_name: 'Richard',
           last_name: 'López',
-          full_name: 'Ana López',
+          full_name: 'Richard López',
         },
         roles: ['AUTHOR'],
         access: 'token-vigente',

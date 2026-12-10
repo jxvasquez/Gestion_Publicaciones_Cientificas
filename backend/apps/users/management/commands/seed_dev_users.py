@@ -18,13 +18,13 @@ AREAS = ["Agronomía", "Ingeniería", "Medicina", "Educación", "Derecho"]
 
 #: identificador, nombre, apellido y roles (el perfil de revisor se crea con el rol REVIEWER)
 DEV_USERS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
-    ("autor", "Ana", "Autora Prueba", ("AUTHOR",)),
+    ("autor", "Richard", "Autor Prueba", ("AUTHOR",)),
     ("autor2", "Andrés", "Autor Dos", ("AUTHOR",)),
     ("editor", "Esteban", "Editor Prueba", ("EDITOR",)),
     ("revisor", "Rosa", "Revisora Prueba", ("REVIEWER",)),
     ("revisor2", "Ramiro", "Revisor Dos", ("REVIEWER",)),
     ("admin", "Adriana", "Administradora Prueba", ("ADMIN",)),
-    ("autor.revisor", "Elena", "Autora y Revisora", ("AUTHOR", "REVIEWER")),
+    ("autor.revisor", "Elena", "Autor y Revisora", ("AUTHOR", "REVIEWER")),
 )
 
 

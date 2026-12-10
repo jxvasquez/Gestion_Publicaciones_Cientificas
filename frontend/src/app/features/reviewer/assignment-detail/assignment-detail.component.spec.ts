@@ -97,15 +97,15 @@ describe('AssignmentDetailComponent', () => {
     it('no pinta ningún dato de autoría ni archivo original aunque la respuesta lo trajera', async () => {
       const leaky = {
         ...buildAssignmentDetail(),
-        authors: [{ full_name: 'Ana López Reservada', email: 'ana@unl.edu.ec' }],
+        authors: [{ full_name: 'Richard López Reservada', email: 'richard@unl.edu.ec' }],
         manuscript: {
           ...buildAssignmentDetail().manuscript,
-          authors: [{ full_name: 'Ana López Reservada', affiliation: 'Universidad Secreta' }],
-          created_by: 'ana@unl.edu.ec',
+          authors: [{ full_name: 'Richard López Reservada', affiliation: 'Universidad Secreta' }],
+          created_by: 'richard@unl.edu.ec',
         },
         version: {
           ...buildAssignmentDetail().version,
-          original_filename: 'ana-lopez-articulo.pdf',
+          original_filename: 'richard-lopez-articulo.pdf',
           original_file_path: '/storage/original.pdf',
         },
       } as ReviewerAssignmentDetail;
@@ -114,10 +114,10 @@ describe('AssignmentDetailComponent', () => {
 
       const html = element.innerHTML;
       for (const secret of [
-        'Ana López Reservada',
-        'ana@unl.edu.ec',
+        'Richard López Reservada',
+        'richard@unl.edu.ec',
         'Universidad Secreta',
-        'ana-lopez-articulo',
+        'richard-lopez-articulo',
         'original.pdf',
       ]) {
         expect(html).not.toContain(secret);
@@ -180,7 +180,7 @@ describe('AssignmentDetailComponent', () => {
       const request = http.expectOne(DOCUMENT);
       expect(request.request.responseType).toBe('blob');
       request.flush(pdf(), {
-        headers: { 'Content-Disposition': 'attachment; filename="ana-lopez-articulo.pdf"' },
+        headers: { 'Content-Disposition': 'attachment; filename="richard-lopez-articulo.pdf"' },
       });
       await settle();
 

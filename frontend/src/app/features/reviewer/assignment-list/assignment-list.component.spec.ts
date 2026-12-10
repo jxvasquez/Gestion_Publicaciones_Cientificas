@@ -130,17 +130,17 @@ describe('AssignmentListComponent', () => {
     it('no pinta ningún dato de autoría aunque la respuesta lo trajera por error', async () => {
       const leaky = {
         ...buildAssignmentRow(),
-        authors: [{ full_name: 'Ana López Reservada', email: 'ana@unl.edu.ec' }],
-        created_by: 'Ana López Reservada',
-        original_filename: 'ana-lopez-articulo.pdf',
+        authors: [{ full_name: 'Richard López Reservada', email: 'richard@unl.edu.ec' }],
+        created_by: 'Richard López Reservada',
+        original_filename: 'richard-lopez-articulo.pdf',
       } as ReviewerAssignmentRow;
 
       const { element } = await render([leaky]);
 
       const html = element.innerHTML;
-      expect(html).not.toContain('Ana López Reservada');
-      expect(html).not.toContain('ana@unl.edu.ec');
-      expect(html).not.toContain('ana-lopez-articulo');
+      expect(html).not.toContain('Richard López Reservada');
+      expect(html).not.toContain('richard@unl.edu.ec');
+      expect(html).not.toContain('richard-lopez-articulo');
       expect(element.querySelector('th')).not.toBeNull();
       const headers = Array.from(element.querySelectorAll('th')).map((h) => text(h));
       expect(headers.join(' ')).not.toMatch(/autor|filiaci|correo|archivo/i);

@@ -30,9 +30,9 @@ const ANA: SessionUser = {
   institutional_id: 'INST-0001',
   username: 'a.lopez',
   email: 'a.lopez@unl.edu.ec',
-  first_name: 'Ana',
+  first_name: 'Richard',
   last_name: 'López',
-  full_name: 'Ana López',
+  full_name: 'Richard López',
 };
 
 describe('ManuscriptFormComponent', () => {
@@ -123,7 +123,7 @@ describe('ManuscriptFormComponent', () => {
       expect(authorCards(element).length).toBe(1);
       expect(component.authors.getRawValue()).toEqual([
         {
-          full_name: 'Ana López',
+          full_name: 'Richard López',
           email: 'a.lopez@unl.edu.ec',
           affiliation: '',
           is_corresponding: true,
@@ -149,7 +149,7 @@ describe('ManuscriptFormComponent', () => {
         language: 'es',
         authors: [
           {
-            full_name: 'Ana López',
+            full_name: 'Richard López',
             email: 'a.lopez@unl.edu.ec',
             affiliation: 'Universidad Nacional de Loja',
             is_corresponding: true,
@@ -469,7 +469,7 @@ describe('ManuscriptFormComponent', () => {
       expect((element.querySelector('#title') as HTMLInputElement).value).toBe('Título vigente');
       expect((element.querySelector('#keywords') as HTMLInputElement).value).toBe('clima, suelo');
       expect(component.authors.getRawValue().map((a) => a.full_name)).toEqual([
-        'Ana López',
+        'Richard López',
         'Luis Pérez',
       ]);
       expect(component.hasUnsavedChanges()).toBe(false);

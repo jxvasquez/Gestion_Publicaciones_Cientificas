@@ -133,7 +133,7 @@ describe('SubmissionDetailComponent', () => {
       const rows = Array.from(element.querySelectorAll('[aria-labelledby="authors-title"] tbody tr'))
         .map((row) => Array.from(row.querySelectorAll('td')).map((c) => text(c)));
       expect(rows).toEqual([
-        ['Ana López Correspondencia', 'a.lopez@unl.edu.ec', 'Universidad Nacional de Loja'],
+        ['Richard López Correspondencia', 'a.lopez@unl.edu.ec', 'Universidad Nacional de Loja'],
         ['Luis Pérez', 'luis@otra.edu', 'Otra Universidad'],
       ]);
     });

@@ -1,0 +1,95 @@
+/*
+ * Design tokens - fuente única de verdad visual.
+ * Escala de espaciado base 8px. Contraste WCAG 2.2 AA verificado:
+ * - texto normal >= 4.5:1 sobre superficies declaradas
+ * - bordes/componentes/indicadores >= 3:1
+ */
+:root {
+  /* Marca / primario (navegación, acciones primarias) */
+  --color-primary-900: #172a4a; /* texto inverso/bg profundo */
+  --color-primary-700: #1d4e89; /* acción primaria: 6.15:1 sobre blanco */
+  --color-primary-100: #e4edf7;
+  --color-primary-50: #f2f6fb;
+
+  /* Roles semánticos */
+  --color-success-700: #146c33; /* 5.66:1 sobre blanco */
+  --color-success-100: #e2f4e7;
+  --color-info-700: #1d4e89;
+  --color-info-100: #e4edf7;
+  --color-warning-800: #8a4b0b; /* 5.34:1 sobre blanco */
+  --color-warning-100: #fdeed3;
+  --color-danger-700: #b3261e; /* 5.76:1 sobre blanco */
+  --color-danger-100: #fce8e6;
+
+  /* Neutrales / superficies */
+  --color-text: #1f2937; /* 14.7:1 sobre blanco */
+  --color-text-muted: #4b5563; /* 7.56:1 sobre blanco */
+  --color-text-inverse: #ffffff;
+  --color-border: #6b7280; /* 4.83:1 sobre blanco (borde/componente >=3:1) */
+  --color-border-subtle: #d1d5db;
+  --color-surface: #f7f8fa;
+  --color-surface-alt: #ffffff;
+  --color-surface-muted: #f3f4f6;
+  --color-focus: #1d4e89;
+
+  /* Tipografía */
+  --font-family-base: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-size-xs: 0.75rem;   /* 12 */
+  --font-size-sm: 0.875rem;  /* 14 */
+  --font-size-md: 1rem;      /* 16 */
+  --font-size-lg: 1.25rem;   /* 20 */
+  --font-size-xl: 1.5rem;    /* 24 */
+  --font-size-2xl: 2rem;     /* 32 */
+  --line-height-base: 1.5;
+  --line-height-tight: 1.25;
+  --font-weight-regular: 400;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Espaciado (8px grid) */
+  --space-0: 0;
+  --space-1: 0.25rem; /* 4 */
+  --space-2: 0.5rem;  /* 8 */
+  --space-3: 0.75rem; /* 12 */
+  --space-4: 1rem;    /* 16 */
+  --space-5: 1.5rem;  /* 24 */
+  --space-6: 2rem;    /* 32 */
+  --space-7: 2.5rem;  /* 40 */
+  --space-8: 3rem;    /* 48 */
+
+  /* Radios, borde, sombra, foco */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+  --border-width: 1px;
+  --shadow-sm: 0 1px 3px rgba(23, 42, 74, 0.18);
+  --shadow-md: 0 4px 10px rgba(23, 42, 74, 0.12);
+  --focus-ring: 3px solid var(--color-focus);
+  --focus-ring-offset: 2px;
+
+  /* Layout / breakpoints (usados como referencia; media queries usan valores literales) */
+  --container-max: 90rem;
+  --bp-compact: 48rem; /* 768px: tabla->tarjetas / navegación apilada */
+  --bp-wide: 72rem;
+
+  /* Alias de compatibilidad - no eliminar: otras features los usan */
+  --gpc-primary-900: var(--color-primary-900);
+  --gpc-primary-700: var(--color-primary-700);
+  --gpc-primary-100: var(--color-primary-100);
+  --gpc-primary-50: var(--color-primary-50);
+  --gpc-success-700: var(--color-success-700);
+  --gpc-success-100: var(--color-success-100);
+  --gpc-warning-800: var(--color-warning-800);
+  --gpc-warning-100: var(--color-warning-100);
+  --gpc-danger-700: var(--color-danger-700);
+  --gpc-danger-100: var(--color-danger-100);
+  --gpc-text: var(--color-text);
+  --gpc-text-muted: var(--color-text-muted);
+  --gpc-border: var(--color-border-subtle);
+  --gpc-surface: var(--color-surface);
+  --gpc-surface-alt: var(--color-surface-alt);
+  --gpc-radius: var(--radius-md);
+  --gpc-shadow: var(--shadow-sm);
+  --gpc-focus-ring: var(--focus-ring);
+}

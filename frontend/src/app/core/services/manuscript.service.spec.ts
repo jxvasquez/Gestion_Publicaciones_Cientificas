@@ -21,7 +21,7 @@ const PAYLOAD: ManuscriptPayload = {
   language: 'es',
   authors: [
     {
-      full_name: 'Ana López',
+      full_name: 'Richard López',
       email: 'a.lopez@unl.edu.ec',
       affiliation: 'UNL',
       is_corresponding: true,

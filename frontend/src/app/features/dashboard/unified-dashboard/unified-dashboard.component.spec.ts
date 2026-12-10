@@ -13,9 +13,9 @@ const USER = {
   institutional_id: 'INST-0001',
   username: 'a.lopez',
   email: 'a.lopez@unl.edu.ec',
-  first_name: 'Ana',
+  first_name: 'Richard',
   last_name: 'López',
-  full_name: 'Ana López',
+  full_name: 'Richard López',
 };
 
 const dashboardOf = (
