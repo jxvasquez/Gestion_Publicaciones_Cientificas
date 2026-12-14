@@ -85,7 +85,7 @@ stateDiagram-v2
 
 `REQUIRES_CORRECTIONS` y las decisiones del Editor solo existen en datos anteriores a la asignación automática; la migración de la fase 004 los conserva y los marca como heredados.
 
-**Transiciones prohibidas** (se bloquean y se registran): `DRAFT → UNDER_REVIEW`, `SUBMITTED → ACCEPTED/REJECTED`, `CHANGES_REQUESTED → ACCEPTED/REJECTED` sin nuevo envío y evaluación, y cualquier edición desde `ACCEPTED` o `REJECTED`. El Administrador puede **corregir** un veredicto registrando otro; el anterior se conserva.
+**Transiciones prohibidas** (se bloquean y se registran): `DRAFT -> UNDER_REVIEW`, `SUBMITTED -> ACCEPTED/REJECTED`, `CHANGES_REQUESTED -> ACCEPTED/REJECTED` sin nuevo envío y evaluación, y cualquier edición desde `ACCEPTED` o `REJECTED`. El Administrador puede **corregir** un veredicto registrando otro; el anterior se conserva.
 
 ### Consenso
 

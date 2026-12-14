@@ -1,7 +1,7 @@
 <section aria-labelledby="evaluation-form-title">
   <nav aria-label="Navegación de la evaluación">
     <a [routerLink]="['/app/reviewer/assignments', assignmentId]"
-      >← Volver al detalle de la asignación</a
+      >Volver al detalle de la asignación</a
     >
   </nav>
 
@@ -54,7 +54,7 @@
           continuar.
         </p>
         <div class="actions">
-          <button type="button" class="btn btn--primary" (click)="keepMine()">
+          <button type="button" class="btn btn--ghost" (click)="keepMine()">
             Conservar mi texto
           </button>
           <button type="button" class="btn btn--ghost" (click)="useSaved()">

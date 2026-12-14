@@ -10,7 +10,7 @@ They follow the implementation plan (sections 1.13, 1.14, 1.14.1 and 1.20):
 * ``Evaluation`` is the reviewer's draft and, once ``FINAL``, the
   immutable evaluation. A trigger (migration ``0002``) rejects any
   ``UPDATE`` or ``DELETE`` over a ``FINAL`` row; the submission logic
-  that performs the ``DRAFT`` → ``FINAL`` transition arrives in Phase 4.
+  that performs the ``DRAFT`` -> ``FINAL`` transition arrives in Phase 4.
 * ``RankingAdjustment`` is the append-only log of every bonus or penalty
   of the reviewer's ranking score.
 * ``IncidentReport`` is the reviewer's confidential report of a possible

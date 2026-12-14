@@ -74,10 +74,10 @@ for (const role of [null, ...roles]) {
       const report = await tabThrough(page);
       expect(report.total, `${screen.name}: no se encontró ningún control`).toBeGreaterThan(0);
       if (report.unreachable.length > 0) {
-        problems.push(`${screen.name}: no se alcanza con Tab → ${report.unreachable.join(', ')}`);
+        problems.push(`${screen.name}: no se alcanza con Tab -> ${report.unreachable.join(', ')}`);
       }
       if (report.noIndicator.length > 0) {
-        problems.push(`${screen.name}: sin indicador de foco → ${report.noIndicator.join(', ')}`);
+        problems.push(`${screen.name}: sin indicador de foco -> ${report.noIndicator.join(', ')}`);
       }
     }
     expect(problems, problems.join('\n')).toEqual([]);
@@ -89,8 +89,15 @@ test('un diálogo atrapa el foco, se cierra con Escape y devuelve el foco al bot
 }) => {
   await loginUi(page, 'author');
   await visit(page, `/app/author/manuscripts/${world.review.id}`);
+  // «Dar de baja» está en «Más acciones»: se abre y se alcanza solo con el teclado.
+  const panel = page.locator('details.disclosure--more');
   const opener = page.getByRole('button', { name: 'Dar de baja' });
-  await opener.focus();
+  await expect(opener).toBeHidden();
+  await panel.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(opener).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(opener).toBeFocused();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -108,5 +115,6 @@ test('un diálogo atrapa el foco, se cierra con Escape y devuelve el foco al bot
   }
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+  await expect(panel).toHaveAttribute('open', '');
   await expect(opener).toBeFocused();
 });

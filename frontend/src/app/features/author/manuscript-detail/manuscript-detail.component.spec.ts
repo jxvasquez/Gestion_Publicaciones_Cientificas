@@ -216,7 +216,7 @@ describe('ManuscriptDetailComponent', () => {
         '/app/author/manuscripts/m-1/history',
       ]);
       expect(links(element)).toContainEqual([
-        '← Volver a mis manuscritos',
+        'Volver a mis manuscritos',
         '/app/author/manuscripts',
       ]);
     });
@@ -256,6 +256,137 @@ describe('ManuscriptDetailComponent', () => {
         '/app/author/manuscripts/m-1/edit',
       ]);
     });
+  });
+
+  describe('progreso del ciclo editorial', () => {
+    const current = (element: HTMLElement) =>
+      element.querySelector('app-editorial-progress [aria-current="step"]');
+
+    it.each(MANUSCRIPT_STATUSES)('en %s aparece justo bajo la cabecera', async (status) => {
+      const { element } = await open({ status });
+
+      const header = element.querySelector('.detail-header')!;
+      expect(header.nextElementSibling?.tagName.toLowerCase()).toBe('app-editorial-progress');
+      expect(element.querySelectorAll('app-editorial-progress li')).toHaveLength(4);
+    });
+
+    it('un manuscrito dado de baja lo indica en la etapa alcanzada', async () => {
+      const { element } = await open({
+        status: 'UNDER_REVIEW',
+        is_active: false,
+        withdrawn_at: '2026-10-22T17:00:00Z',
+      });
+
+      expect(text(current(element) as HTMLElement)).toContain('Dado de baja');
+    });
+
+    it('tras el envío refleja el estado nuevo sin recargar', async () => {
+      const { element, settle } = await open({
+        status: 'DRAFT',
+        draft_file: {
+          filename: 'articulo.pdf',
+          size_bytes: 1024,
+          uploaded_at: '2026-10-20T15:30:00Z',
+        },
+      });
+      expect(text(current(element) as HTMLElement)).toContain('Borrador');
+      const button = (scope: ParentNode) =>
+        Array.from(scope.querySelectorAll('button')).find(
+          (b) => b.textContent?.trim() === 'Enviar manuscrito',
+        ) as HTMLButtonElement;
+
+      button(element).click();
+      await settle();
+      button(element.querySelector('app-confirm-dialog dialog')!).click();
+      await settle();
+      http.expectOne('/api/v1/manuscripts/m-1/submit/').flush(
+        {
+          code: 'GPC-2026-000001',
+          status: 'SUBMITTED',
+          version_number: 1,
+          round_number: 0,
+          submitted_at: '2026-10-25T20:30:00Z',
+          integrity_seal: `sha256:${'a'.repeat(64)}`,
+        },
+        { status: 201, statusText: 'Created' },
+      );
+      http
+        .expectOne('/api/v1/manuscripts/m-1/')
+        .flush(buildManuscript({ status: 'UNDER_REVIEW', current_version: 1 }));
+      await settle();
+
+      expect(text(current(element) as HTMLElement)).toContain('En revisión');
+    });
+  });
+
+  describe('jerarquía de acciones', () => {
+    const DRAFT_FILE = {
+      filename: 'articulo.pdf',
+      size_bytes: 1024,
+      uploaded_at: '2026-10-20T15:30:00Z',
+    };
+    const more = (element: HTMLElement) =>
+      element.querySelector<HTMLDetailsElement>('.actions details.disclosure.disclosure--more')!;
+    const link = (element: HTMLElement, label: string) =>
+      Array.from(element.querySelectorAll('.actions a')).find(
+        (a) => a.textContent?.trim() === label,
+      )!;
+    const filled = (element: HTMLElement) =>
+      Array.from(element.querySelectorAll('.btn--primary, .btn--success, .btn--danger'))
+        .filter((node) => !node.closest('dialog, details.disclosure--more'))
+        .map((node) => node.textContent?.trim());
+
+    it('«Dar de baja» vive en «Más acciones», plegado y en rojo', async () => {
+      const { element } = await open({ status: 'UNDER_REVIEW' });
+
+      const panel = more(element);
+      expect(panel.open).toBe(false);
+      expect(panel.querySelector('summary')?.textContent?.trim()).toBe('Más acciones');
+      const withdraw = panel.querySelector('button')!;
+      expect(withdraw.textContent?.trim()).toBe('Dar de baja');
+      expect(withdraw.classList).toContain('btn--danger');
+      expect(text(panel)).toContain('baja lógica');
+    });
+
+    it('al abrir el diálogo el panel sigue abierto', async () => {
+      const { element, settle } = await open({ status: 'UNDER_REVIEW' });
+      const panel = more(element);
+      panel.open = true;
+
+      panel.querySelector('button')!.click();
+      await settle();
+
+      expect(element.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+      expect(panel.open).toBe(true);
+    });
+
+    it('un manuscrito dado de baja no ofrece «Más acciones»', async () => {
+      const { element } = await open({ is_active: false, withdrawn_at: '2026-10-22T17:00:00Z' });
+
+      expect(element.querySelector('.disclosure--more')).toBeNull();
+    });
+
+    it('editar es un botón con borde y el historial una acción compacta', async () => {
+      const { element } = await open({ status: 'DRAFT' });
+
+      expect(link(element, 'Editar manuscrito').classList).toContain('btn--ghost');
+      expect(link(element, 'Historial de versiones').classList).toContain('btn--subtle');
+    });
+
+    it('en borrador la única acción destacada es «Enviar manuscrito»', async () => {
+      const { element } = await open({ status: 'DRAFT', draft_file: DRAFT_FILE });
+
+      expect(filled(element)).toEqual(['Enviar manuscrito']);
+    });
+
+    it.each(MANUSCRIPT_STATUSES.filter((status) => status !== 'DRAFT'))(
+      'en %s no hay acciones destacadas fuera de «Más acciones»',
+      async (status) => {
+        const { element } = await open({ status });
+
+        expect(filled(element)).toEqual([]);
+      },
+    );
   });
 
   describe('siguiente acción', () => {

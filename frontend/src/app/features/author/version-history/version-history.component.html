@@ -1,6 +1,6 @@
 <section aria-labelledby="version-history-title">
   <nav aria-label="Navegación del manuscrito">
-    <a [routerLink]="['/app/author/manuscripts', id]">← Volver al manuscrito</a>
+    <a [routerLink]="['/app/author/manuscripts', id]">Volver al manuscrito</a>
   </nav>
 
   <h1 id="version-history-title">Historial de versiones</h1>
@@ -65,7 +65,7 @@
                 </dl>
                 <button
                   type="button"
-                  class="btn btn--primary"
+                  class="btn btn--ghost"
                   [disabled]="downloading() === entry.version_id"
                   [attr.aria-label]="
                     'Descargar el PDF exacto de la versión v' + entry.version_number
@@ -107,7 +107,7 @@
                 <h2>Cambio de estado</h2>
                 <p>
                   @if (entry.from_status) {
-                    <app-status-badge [status]="entry.from_status" /> →
+                    <app-status-badge [status]="entry.from_status" /> ->
                   }
                   <app-status-badge [status]="entry.to_status" />
                 </p>
