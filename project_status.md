@@ -12,7 +12,7 @@
 | Capa | Tecnología | Versión |
 |---|---|---|
 | Lenguaje backend | Python | 3.12 (`python:3.12-slim-bookworm`) |
-| Framework web | Django | 5.2.18 |
+| Framework web | Django | 5.2.20 |
 | API REST | Django REST Framework | 3.15.2 |
 | JWT | `djangorestframework-simplejwt` | 5.5.1 |
 | Servidor de aplicación | Gunicorn | 26.2.0 (3 workers, timeout 120 s) |
