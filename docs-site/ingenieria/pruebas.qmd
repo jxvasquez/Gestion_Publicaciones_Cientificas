@@ -30,7 +30,7 @@ Las pruebas están escritas contra los criterios de las historias de usuario (`s
 | PDF inválido, cifrado, sin páginas o con contenido activo se rechaza | `tests/publications/test_pdf.py`, `test_draft_file.py` |
 | Envío formal crea v1 y ronda 0, con sello y auditoría; es idempotente | `test_submission.py`, `test_idempotency.py` |
 | Nueva versión en correcciones; la anterior queda intacta | `test_new_version.py` |
-| Ciclo completo: envío → asignación → evaluación → veredicto | `test_lifecycle.py`, `test_phase5_*` |
+| Ciclo completo: envío -> asignación -> evaluación -> veredicto | `test_lifecycle.py`, `test_phase5_*` |
 | Asignación automática por carrera, cupo de 5, ranking y plazo de 20 días | `tests/reviews/test_assignment_engine.py`, `test_eligibility.py`, `test_ranking.py`, `test_automation_command.py` |
 | Consenso, desempate y rúbrica de cinco criterios | `tests/reviews/test_consensus.py`, `test_consensus_concurrency.py`, `test_rubric.py` |
 | Doble ciego en todas las respuestas del Revisor | `tests/reviews/test_double_blind.py` |
