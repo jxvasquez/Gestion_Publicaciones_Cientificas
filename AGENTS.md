@@ -17,7 +17,7 @@ Si el código contradice al plan, o el plan no alcanza para decidir, **detente y
 - **Una fase por encargo.** Implementa solo las tareas `Txxx` del encargo, en el orden de `tasks.md`.
 - **Pruebas primero.** Las pruebas de cada historia se escriben antes y deben fallar. Anota en `tasks.md` que fallaron y por qué.
 - **Alcance cerrado.** Toca solo los archivos que nombra la tarea. Si necesitas otro, detente y explica por qué. Nada de refactors oportunistas ni "mejoras" no pedidas (YAGNI).
-- **Sin commits ni push.** Deja los cambios sin confirmar para que se revisen.
+- **Sin commits ni push.** Deja los cambios sin confirmar para que se revisen. Los mensajes de commit van sin tildes, cortos y claros.
 - **Registra lo que hiciste.** Marca `[x]` cada tarea terminada y escribe en «Resultados de verificación» de `tasks.md` los comandos, el número de pruebas, la duración y las decisiones menores que tomaste.
 - **No borres archivos** ni reescribas historial de git.
 
@@ -75,4 +75,4 @@ python3 scripts/check_docs_site.py
 2. Archivos tocados.
 3. Resultado de las pruebas: comando, número de pruebas, OK, fallos y duración.
 4. Discrepancias con el plan y dudas abiertas.
-5. Mensaje de commit sugerido, en español, con el formato `tipo(feature): descripción` (por ejemplo, `feat(006): …` o `test(006): …`).
+5. Mensaje de commit sugerido: en español **sin tildes**, corto y claro, con el formato `tipo(feature): descripcion` (por ejemplo, `feat(006): aceptar solo correo institucional en el login` o `test(006): cubrir limites de intentos sin arroba`).
