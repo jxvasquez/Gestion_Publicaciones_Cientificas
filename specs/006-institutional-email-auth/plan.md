@@ -129,6 +129,7 @@ Cada hallazgo se verificó en el repositorio en `HEAD` (`a5d6856`).
 - **R-12. Scripts y validadores.** `load_test.py` inicia sesión con `load-author-NN` y `load-{who}`, que también usa `verify_pilot.py` (líneas 107, 203, 375 y 409). La fase 8 de `verify_pilot.py` crea `alta-prueba` con `@example.invalid` y entra por ID. `check_runbook.py` exige que toda variable citada en el runbook exista en `.env.example`. `changepassword` usa `USERNAME_FIELD`, que ahora es la parte local. **Decisión**: un ayudante de correo en `load_test.py`, criterios nuevos en la fase 8, la variable en `.env.example` y el runbook con `changepassword <usuario>`.
 - **R-13. Conflictos de interés por correo.** La elegibilidad excluye al registrante y a los autores por cuenta y por correo (`test_eligibility.py`). Un correo generado que no sea el buzón real no coincidiría con el que escriben los autores en el manuscrito. **Decisión**: documentar en el runbook que el alta de personas reales usa `--email` cuando se conoce el buzón. El generador queda como valor por defecto.
 - **R-14. Normalización sin dependencias.** `unicodedata.normalize("NFKD")` y descartar las marcas combinantes cubren tildes, diéresis y `ñ`. **Decisión**: biblioteca estándar, sin `unidecode`. Lo que no quede en `a`–`z` se descarta y un campo vacío falla (FR-012).
+- **R-15. Identificadores sin `@` entre cuentas.** `institutional_id` es `unique` distinguiendo mayúsculas y `username` igual, y ninguna restricción impide que el valor de uno sea el del otro en cuentas distintas. Mientras el login vigente busque con `OR` y tome la primera fila, un mismo valor apuntaría a dos cuentas. Durante T011 y T014 aparecieron tres variantes del caso (reasignar un `username`, crear un ID igual a un `username` ajeno e IDs que solo difieren en mayúsculas). **Decisión**: una sola invariante (FR-023), comprobada en el servicio y en la migración. No se expresa como restricción de la base porque abarca dos columnas. El alta es un comando de soporte sin concurrencia real, y la ventana de carrera se acepta y queda documentada.
 
 ## Fase 1 — Diseño
 
@@ -170,12 +171,13 @@ Cada regla reutiliza el cálculo vigente: toma los últimos `máximo` fallos de 
 | `NAME_CONJUNCTIONS` | `y`, `e` |
 | `_name_components(text)` | Palabras normalizadas (FR-008), conjunciones descartadas y partículas unidas a la siguiente; cada componente es `(value, initial)` |
 | `_email_candidates(first, last)` | Las variantes de FR-010 que permiten los componentes, sin repetir y en orden |
-| `_is_taken(local_part, *, exclude_pk=None)` | Otra cuenta con `email__iexact=f"{local_part}@unl.edu.ec"`, `username__iexact=local_part` o `institutional_id__iexact=local_part` |
+| `_identifier_owner_conflict(value, *, exclude_pk=None)` | Otra cuenta con `username__iexact=value` o `institutional_id__iexact=value`: la comprobación de la invariante FR-023 |
+| `_is_taken(local_part, *, exclude_pk=None)` | Otra cuenta con `email__iexact=f"{local_part}@unl.edu.ec"`, o `_identifier_owner_conflict(local_part, exclude_pk=...)` |
 | `generate_institutional_email(first_names, last_names)` | Primera variante libre; si no hay, la última más el sufijo `2, 3, …`; `ProvisioningError` según FR-012 |
 
 `provision_user(..., email: str | None = None, ...)`:
 
-1. Valida roles y carreras como hoy.
+1. Valida roles y carreras como hoy. Si la cuenta `institutional_id` no existe, comprueba `_identifier_owner_conflict(institutional_id)` y, si hay conflicto, falla antes de escribir (FR-023).
 2. Si `email` llega, lo normaliza y valida. Si `_is_taken(local_part, exclude_pk=<cuenta actual>)` es verdadero (otra cuenta con ese correo, o con `username` o `institutional_id` igual a su parte local), falla.
 3. Dentro de la transacción: si la cuenta no existe, usa el correo explícito o el generado. Si existe y llegó un correo distinto, lo actualiza. En ambos casos, `username = local_part`.
 4. Un `IntegrityError` de `uq_user_email_lower` o de `uq_user_username_lower` en una cuenta nueva con correo generado repite el paso 3 hasta tres veces, cada una en un punto de guardado propio. Con correo explícito informa el error.
@@ -188,7 +190,7 @@ Cada regla reutiliza el cálculo vigente: toma los últimos `máximo` fallos de 
 ### Migración `users/0005_institutional_email_login`
 
 1. `RunPython(forward, migrations.RunPython.noop)`, con los modelos históricos:
-   - **Comprobación previa, sin escribir nada**: agrupa por `Lower(username)` y por `Lower(Trim(email))`. Si algún grupo tiene más de una cuenta, lanza un error que lista, por grupo, los `institutional_id` implicados y pide corregirlos antes de repetir la migración.
+   - **Comprobación previa, sin escribir nada**: construye el mapa de cada valor en minúsculas de `username` y de `institutional_id` al conjunto de cuentas que lo usan, y agrupa por `Lower(Trim(email))`. Si un valor del mapa pertenece a más de una cuenta (invariante FR-023) o un grupo de correo tiene más de una cuenta, lanza un error que lista, por valor, los `institutional_id` implicados y pide corregirlos antes de repetir la migración.
    - Recorta y pasa a minúsculas todos los correos. Tras la comprobación previa ya no puede chocar con `uq_user_email_lower`.
    - En orden de `date_joined` e `id`, para cada cuenta con correo `@unl.edu.ec` y `username` distinto de su parte local: asigna la parte local si ninguna otra cuenta la usa, sin distinguir mayúsculas, como `username` ni como `institutional_id`. Si está ocupada, la deja como está para que la liste `check_institutional_emails`. Comparar también con los `institutional_id` evita que, mientras el login vigente busque por ID, `username` o correo con `OR`, un `username` reasignado haga que el ID de otra cuenta apunte a una cuenta distinta (comprobado en PostgreSQL 16 durante T014).
 2. `AddConstraint(UniqueConstraint(Lower("username"), name="uq_user_username_lower"))`.
@@ -278,7 +280,7 @@ Hacia atrás, quita el índice y la restricción y no restaura datos: los correo
 | Diferencias de tiempo entre ramas | Una consulta y una derivación por intento, verificadas por conteo (R-07). |
 | Bloqueo por IP falsificada o compartida | IP de confianza de Nginx (R-08). La regla por IP solo afecta a identificadores sin `@`, que solo usan los Administradores. |
 | Correo generado distinto del buzón real | `--email` explícito para personas reales (R-13). |
-| Un `username` sincronizado que coincide con el ID institucional de otra cuenta y desvía su acceso durante la transición | La parte local cuenta como ocupada también frente a los `institutional_id` ajenos, en la migración, el alta y el generador. |
+| Un identificador sin `@` que apunta a dos cuentas (`username` reasignado, ID nuevo igual a un `username` ajeno, ID que solo difiere en mayúsculas) | Invariante FR-023 (R-15), comprobada en la migración, al asignar `username` y al crear cuentas. |
 | Colisión de `username` o de correo heredado al migrar (incluidos correos que solo difieren en espacios) | Comprobación previa en la migración: se detiene con los ID implicados antes de escribir. El runbook explica cómo corregir el correo de una de las cuentas y repetir `migrate`. |
 | Selectores y entradas de las pruebas | Inventarios R-05, R-11 y R-12 y ayudantes comunes por correo. |
 | Altas simultáneas con el mismo correo | Restricciones únicas en la base y hasta tres reintentos con punto de guardado. |
