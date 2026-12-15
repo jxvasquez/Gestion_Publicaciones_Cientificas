@@ -1,0 +1,365 @@
+---
+
+description: "Tareas de implementación de la autenticación por correo institucional con acceso dual controlado del Administrador"
+---
+
+# Tasks: Autenticación por correo institucional con acceso dual controlado del Administrador
+
+**Input**: Documentos de diseño de `specs/006-institutional-email-auth/`: [spec.md](spec.md) y [plan.md](plan.md).
+
+**Prerequisites**: `plan.md` y `spec.md`. No hay `research.md`, `data-model.md`, `contracts/` ni `quickstart.md`: la migración y el contrato del endpoint están en la [fase 1 de plan.md](plan.md#fase-1--diseño) y las decisiones en la [fase 0](plan.md#fase-0--hallazgos-y-decisiones).
+
+**Tests**: Incluidas. La especificación define criterios medibles (SC-001 a SC-008) y el repositorio mantiene pytest, Vitest, Playwright y scripts de verificación. En cada historia las pruebas se escriben primero y deben fallar antes de implementar.
+
+**Organization**: La fase 1 registra las líneas base y los inventarios. La fase 2 deja el dominio, la migración y todas las entradas por correo, sin cerrar todavía las demás vías. Las fases 3 a 6 implementan US1 a US4 en orden de prioridad. La fase 7 cierra la verificación del piloto, la documentación y la verificación final. Cada fase termina en un checkpoint pensado para revisarse y confirmarse por separado.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: puede ejecutarse en paralelo con otras tareas `[P]` de su bloque, porque toca archivos distintos y sus prerrequisitos están completos.
+- **[Story]**: historia de la especificación (US1 a US4). Las fases 1, 2 y 7 no llevan etiqueta.
+- Todas las rutas parten de la raíz del repositorio.
+
+## Path Conventions
+
+- Backend: `backend/apps/users/`, `backend/apps/audit/`, `backend/config/` y pruebas en `backend/tests/`. Las pruebas corren en el contenedor con el código montado: `docker compose run --rm --no-deps -v "$PWD/backend:/app" backend sh -c "python -m pip install --quiet --user -r requirements/development.txt; python -m pytest -q -p no:cacheprovider <ruta>"`. No se lanzan dos `pytest` a la vez (comparten `test_gpc`).
+- Frontend: `frontend/src/app/` y E2E en `frontend/e2e/`. Los comandos de Angular y Playwright corren desde `frontend/`.
+- Scripts en `scripts/`, ejecutados desde la raíz.
+- Reglas transversales: identificadores en inglés y textos en español. Toda falla de credenciales usa `GENERIC_AUTH_MESSAGE` y `AUTH_INVALID`. Ningún `details`, log ni prueba guarda contraseñas. Todo color de la SPA sale de un token `--gpc-*`. Ninguna respuesta del lado opuesto del doble ciego incluye correos ni `username`.
+
+---
+
+## Phase 1: Setup (línea base)
+
+**Purpose**: registrar el comportamiento previo y los puntos que la funcionalidad va a cambiar.
+
+- [ ] T001 Registrar la línea base del backend sobre `a5d6856`: `python manage.py makemigrations --check --dry-run` y `pytest` sobre `tests/users`, `tests/audit`, `tests/security`, `tests/reviews/test_double_blind.py`, `tests/notifications/test_phase5_notifications.py`, `tests/test_settings.py`, `tests/test_openapi.py` y `tests/test_migrations_004.py`. Anotar en «Resultados de verificación» el número de pruebas y la duración. Tomar como referencia de la suite completa el último resultado de `.spec-kit/HANDOFF.md` (1660 OK y 11 omitidas, cobertura del 98 %).
+- [ ] T002 [P] Registrar la línea base del frontend desde `frontend/`: `npx tsc -p tsconfig.app.json --noEmit`, `npx tsc -p tsconfig.spec.json --noEmit`, `npx tsc -p e2e/tsconfig.json`, `npx ng build --configuration production` y `TZ=UTC npx ng test --watch=false`.
+- [ ] T003 [P] Registrar la línea base E2E con `./scripts/e2e.sh` desde un stack nuevo: número de pruebas, duración y resultado de `01-sesion`, `04-fuga-de-identidad` y `06-teclado`.
+- [ ] T004 [P] Registrar la línea base de `./scripts/verify_pilot.sh` (85 criterios esperados) y de `python3 scripts/check_runbook.py` y `python3 scripts/check_docs_site.py`.
+- [ ] T005 [P] Inventariar las entradas que no usan correo y los correos fuera del dominio con `grep -rn '"identifier"' backend/tests`, `grep -rn "institutional_id" backend/tests --include=*.py | grep -i login`, `grep -rn "Identificador institucional" frontend/`, `grep -rnE "@(dev|e2e)\.unl\.edu\.ec|@carga\.invalid|@example\.invalid" backend scripts frontend/e2e` y `grep -rniE "identificador institucional|create_user|changepassword" README.md QUICKSTART.md docs/RUNBOOK.md docs-site/usuarios docs-site/ingenieria .spec-kit/specify.md`. Confirmar o corregir R-04, R-05, R-11 y R-12 de [plan.md](plan.md#fase-0--hallazgos-y-decisiones) y anotar la lista por archivo.
+- [ ] T006 [P] Inventariar la exposición de `username` y `email` con `grep -rnE "\"(username|email)\"" backend/apps --include=*.py`, la revisión de los serializadores de `apps/reviews` y `apps/publications` y de `apps/notifications/payloads.py`, y `grep -rnE "\.(email|username)" frontend/src/app/features/{reviewer,author} --include=*.html`. Confirmar R-10: solo `SessionUserSerializer` expone ambos y solo sobre la propia cuenta. Anotar cualquier otro uso.
+
+**Checkpoint**: líneas base e inventarios registrados. Sin cambios de código.
+
+---
+
+## Phase 2: Foundational (dominio, migración y entradas por correo)
+
+**Purpose**: dejar el dominio validado, los datos normalizados, la variable y la IP de confianza disponibles, y todas las pruebas, semillas y scripts entrando por correo mientras las vías antiguas siguen abiertas. Con esto, cerrar esas vías en US1 no rompe nada ajeno.
+
+**⚠️ CRITICAL**: ninguna historia puede empezar antes de cerrar esta fase.
+
+### Pruebas de fundamentos
+
+- [ ] T007 [P] Crear `backend/tests/test_migrations_006.py` con el patrón de `test_migrations_004.py` (migrar hacia atrás a `users 0004_academic_area_ranking`, crear datos con los modelos históricos, migrar hacia adelante y volver siempre al último estado). Casos:
+  - Correo `Ana.Lopez@UNL.edu.ec ` queda `ana.lopez@unl.edu.ec` y su `username` (antes su ID institucional) queda `ana.lopez`.
+  - Dos cuentas cuya parte local coincide con un `username` ajeno: la primera por `date_joined` se sincroniza y la otra conserva su `username`.
+  - Una cuenta con correo de otro dominio conserva su `username`.
+  - Tras migrar, crear `username` `ANA.LOPEZ` falla por `uq_user_username_lower` y el índice `idx_login_ip_time` existe en `users_login_attempt`.
+  - Dos cuentas heredadas con `username` iguales sin distinguir mayúsculas detienen la migración con un mensaje que nombra sus `institutional_id`, sin cambiar ningún correo.
+- [ ] T008 [P] Ampliar `backend/tests/users/test_provisioning.py` con el correo explícito: se guarda recortado y en minúsculas con `username` igual a la parte local; se rechazan otro dominio (`@gmail.com`, `@dev.unl.edu.ec`, `@unl.edu.ec.com`), una parte local mal formada o de más de 64 caracteres y un correo o parte local que ya usa otra cuenta, sin crear nada; en una cuenta existente, un correo distinto actualiza `email` y `username` y `Provisioned.email_changed_from` lleva el anterior; repetir con el mismo correo no cambia nada. Deben fallar antes de T011.
+- [ ] T009 [P] Ampliar `backend/tests/test_settings.py`: `ADMIN_ALLOW_USERNAME_LOGIN` vale `True` sin la variable, `False` con `0`, `false` o un valor mal escrito, y `True` con `1`, `true`, `yes` u `on`. `config/settings/production.py` no la fija.
+- [ ] T010 [P] Crear `backend/tests/test_request_context.py` para `trusted_client_ip()`: usa `X-Real-IP` aunque `X-Forwarded-For` traiga otra IP, cae a `REMOTE_ADDR` sin `X-Real-IP` y devuelve `None` con valores que no son IP. `client_ip()` conserva su comportamiento.
+
+### Implementación de fundamentos
+
+- [ ] T011 Agregar a `backend/apps/users/services/provisioning.py` `INSTITUTIONAL_EMAIL_DOMAIN`, `INSTITUTIONAL_EMAIL_PATTERN`, `MAX_LOCAL_PART`, `is_institutional_email()` y `normalize_institutional_email()` según la tabla «Generador y alta» de [plan.md](plan.md#generador-y-alta). En `provision_user()`, `email` sigue siendo obligatorio en esta fase, pero se normaliza y valida, se comprueba contra `email` y `username` ajenos, `username` pasa a ser la parte local y un correo distinto actualiza la cuenta existente. Agregar `email_changed_from` a `Provisioned` y actualizar el docstring del módulo.
+- [ ] T012 [P] Agregar `ADMIN_ALLOW_USERNAME_LOGIN = env_bool("ADMIN_ALLOW_USERNAME_LOGIN", True)` a `backend/config/settings/base.py`, con un comentario sobre el acceso de emergencia y su endurecimiento, y `ADMIN_ALLOW_USERNAME_LOGIN=1` con su comentario a `.env.example`. No agregarla a `scripts/check_env.sh`: tiene valor por defecto.
+- [ ] T013 [P] Agregar `trusted_client_ip(request)` a `backend/config/request_context.py` según R-08, con un docstring que explique por qué el límite no usa `client_ip()`.
+- [ ] T014 Declarar `uq_user_username_lower` en `User.Meta` e `idx_login_ip_time` en `LoginAttempt.Meta` de `backend/apps/users/models.py` y crear `backend/apps/users/migrations/0005_institutional_email_login.py` según la sección «Migración» de [plan.md](plan.md#migración-users0005_institutional_email_login): primero el `RunPython` y después la restricción y el índice. Comprobar `makemigrations --check --dry-run` limpio.
+- [ ] T015 Cambiar a correo las entradas de las pruebas del backend listadas en R-05: `login_client()` de `tests/users/test_auth.py`, `login()` de `test_dashboard.py` y de `tests/audit/test_auth_flow_chain.py`, y las llamadas de `test_session_flow.py`, `test_role_retirement.py`, `test_rate_limit.py` y `test_provisioning.py`. Usar `user.email` de `tests/factories.py`, que ya es `<username>@unl.edu.ec`. No cambiar todavía `test_identifier_accepts_institutional_id_username_and_email`, que se reescribe en T018.
+- [ ] T016 Pasar a correos `@unl.edu.ec` las semillas y los scripts:
+  - `backend/apps/users/management/commands/seed_dev_users.py`: `DEV_USERS` declara el correo de cada persona (`ana.autora`, `andres.autor`, `rosa.revisora`, `ramiro.revisor`, `rebeca.revisora`, `adriana.administradora` y `elena.autora`, todos `@unl.edu.ec`) y lo pasa a `provision_user()`, que corrige las cuentas heredadas con `@dev.unl.edu.ec`. La tabla muestra «Correo (inicia sesión)».
+  - `scripts/e2e/seed_e2e.py`: `PEOPLE` declara el correo de cada persona (`elena.cabrera`, `marcela.quizhpe`, `rodrigo.valarezo`, `patricia.jaramillo`, `gonzalo.armijos`, `lucia.ochoa`, `fabian.granda`, `veronica.tapia`, `julian.espinosa` y `adriana.paredes`, todos `@unl.edu.ec`). Cada corrida fija `email` y `username` igual a la parte local, también en un stack reutilizado.
+  - `frontend/e2e/support/env.ts` agrega `email` a cada entrada de `ACCOUNTS`, y `support/api.ts` y `loginUi()` de `support/ui.ts` envían el correo. La etiqueta del campo cambia en T025.
+  - `scripts/load/seed_users.py` usa `<identificador>@unl.edu.ec`, y `scripts/load/load_test.py` agrega `email_of(identifier)` y entra por correo en `login()` y en sus llamadas.
+  - `scripts/verify/verify_pilot.py` entra por correo en las líneas de R-12 y da de alta `alta-prueba` con `--email alta.prueba@unl.edu.ec`, con la que también inicia sesión. `x@example.invalid` pasa a `x@unl.edu.ec`.
+- [ ] T017 Ejecutar T007 a T010 y las suites de T001, que deben pasar. Ejecutar `./scripts/e2e.sh` y `./scripts/verify_pilot.sh` para confirmar que todo entra ya por correo. Registrar resultados.
+
+**Checkpoint**: datos normalizados, restricciones nuevas, variable e IP de confianza disponibles, y toda prueba, semilla y script entrando por correo. El acceso todavía admite ID y `username` para cualquier rol.
+
+---
+
+## Phase 3: User Story 1 - Iniciar sesión con mi correo institucional (Priority: P1) 🎯 MVP
+
+**Goal**: `AUTHOR` y `REVIEWER` solo entran con su correo `@unl.edu.ec`. Todo lo demás recibe el mismo `401` con el mismo costo. Sin `@` solo entra un `ADMIN` activo; la variable, los límites estrictos y el método de auditoría llegan en US2. El formulario pide el correo institucional.
+
+**Independent Test**: escenarios 1 a 6 de US1 con una cuenta `AUTHOR`, una `REVIEWER` y una multirrol, por la API y por el formulario en ambos temas.
+
+### Tests for User Story 1 ⚠️
+
+- [ ] T018 [P] [US1] Reescribir `test_identifier_accepts_institutional_id_username_and_email` de `backend/tests/users/test_auth.py` como una prueba parametrizada sobre las filas de la «Tabla de decisión» de [spec.md](spec.md#tabla-de-decisión-del-inicio-de-sesión) que no dependen de la variable, para `AUTHOR`, `REVIEWER` y `AUTHOR`–`REVIEWER`:
+  - El correo en mayúsculas o con espacios da `200`.
+  - `username`, ID institucional, correo de otro dominio y los identificadores anómalos de los casos límite dan `401`.
+  - Cada `401` es igual, en estado, cuerpo sin `meta.request_id` y cabeceras sin `X-Request-ID`, al de una contraseña errónea, deja un `LoginAttempt` fallido y un evento `LOGIN` `FAILURE`.
+- [ ] T019 [P] [US1] Agregar a `backend/tests/users/test_auth.py` la prueba de costo de SC-002. En cada fila de la tabla, envolver `make_password` y `check_password` de `apps.users.services.auth` y `User.check_password` con `unittest.mock.patch(..., wraps=...)` y exigir exactamente una derivación por intento. Con `CaptureQueriesContext`, exigir exactamente una consulta `SELECT` sobre `users_user` antes de validar la contraseña.
+- [ ] T020 [P] [US1] Actualizar `frontend/src/app/features/auth/login/login.component.spec.ts`:
+  - El campo se rotula «Correo institucional», tiene `type="text"`, `inputmode="email"`, `autocomplete="username"`, `autocapitalize="none"` y `spellcheck="false"`, y su `aria-describedby` incluye `identifier-hint` con «nombre.apellido@unl.edu.ec».
+  - Vacío muestra «Escriba su correo institucional.».
+  - `ana@gmail.com` muestra «Use su correo institucional (@unl.edu.ec).» y no llama a `AuthService.login`.
+  - `ANA.LOPEZ@UNL.EDU.EC` y `adriana.paredes` se envían recortados.
+  - El mensaje genérico del servidor no cambia.
+- [ ] T021 [P] [US1] Ampliar `frontend/e2e/01-sesion.e2e.ts`:
+  - El campo «Correo institucional» tiene `inputmode="email"`.
+  - Un correo de otro dominio muestra el error de dominio sin ninguna petición a `/api/v1/auth/login/` (`page.on('request')`).
+  - El Autor con su `username` (la parte local de `ACCOUNTS.author.email`) ve el mismo mensaje que con una contraseña errónea.
+  - El Autor entra con su correo en mayúsculas.
+
+### Implementation for User Story 1
+
+- [ ] T022 [US1] Reescribir `authenticate_by_identifier()` en `backend/apps/users/services/auth.py` según los pasos 1, 3 y 4 del «Flujo del inicio de sesión» de [plan.md](plan.md#flujo-del-inicio-de-sesión). Agregar `login_method_of()`, la rama de correo con `is_institutional_email()`, la rama de `username` con el rol `ADMIN` activo en la misma consulta y `_burn_password_hash()` para toda rama que no admite la cuenta. Quitar `institutional_id` de la búsqueda. Actualizar los docstrings del módulo y de `normalize_identifier()`.
+- [ ] T023 [US1] Actualizar el `help_text` de `identifier` en `backend/apps/users/serializers.py` y la descripción de `LoginView` en `backend/apps/users/views.py` según «Contrato de la API» de [plan.md](plan.md#contrato-de-la-api). Regenerar `docs-site/api/openapi.yaml` con `./scripts/build_docs_api.sh` y comprobar que `tests/test_openapi.py` sigue pasando.
+- [ ] T024 [US1] Modificar `frontend/src/app/features/auth/login/login.component.html`, `.ts` y `.scss` según FR-017 y el mapa de cambios del frontend: rótulo, atributos, ayuda, validador `institutionalDomain` y mensajes por error. Comprobar en ambos temas que la ayuda usa `--gpc-text-muted` y el error los tokens vigentes.
+- [ ] T025 [US1] Cambiar la etiqueta a «Correo institucional» en `frontend/e2e/support/ui.ts`, `01-sesion.e2e.ts` y `06-teclado.e2e.ts`, y la cuenta inexistente de `01-sesion` a `no-existe-e2e@unl.edu.ec`.
+
+**Checkpoint**: T018 a T021 pasan. Los roles editoriales solo entran por correo, sin diferencias observables entre fallos. El `ADMIN` conserva el acceso por `username`. US1 se verifica sola.
+
+---
+
+## Phase 4: User Story 2 - Entrar como Administrador por correo o por usuario, con control y auditoría (Priority: P1)
+
+**Goal**: acceso de emergencia del `ADMIN` gobernado por `ADMIN_ALLOW_USERNAME_LOGIN`, límites más estrictos sin `@` y `login_method` en la auditoría, visible para el Administrador.
+
+**Independent Test**: escenarios 1 a 7 de US2 con la variable en `True` y en `False`, rol retirado, fallos por identificador y por IP, y el detalle de los eventos en `/app/admin/audit/:id`.
+
+### Tests for User Story 2 ⚠️
+
+- [ ] T026 [P] [US2] Ampliar `backend/tests/users/test_auth.py` con las filas de la tabla de decisión que dependen de la variable, con `override_settings(ADMIN_ALLOW_USERNAME_LOGIN=...)`:
+  - `ADMIN` por correo da `200` con la variable en cualquier valor.
+  - Por `username` da `200` con `True` y el `401` genérico con `False`.
+  - Una cuenta `ADMIN`–`AUTHOR` entra por `username`.
+  - Un `ADMIN` con el rol retirado o inactivo recibe el `401` genérico.
+  - La prueba de costo de T019 incluye estas filas.
+- [ ] T027 [P] [US2] Ampliar `backend/tests/users/test_rate_limit.py` con el reloj congelado:
+  - Tres fallos del mismo `username` en 30 minutos bloquean el cuarto con `429`, `AUTH_LOCKED` y `Retry-After` correcto, exista o no la cuenta.
+  - Diez fallos sin `@` desde la misma `X-Real-IP`, con identificadores distintos, bloquean el siguiente sin `@`, pero no un correo desde esa IP.
+  - Variar `X-Forwarded-For` no evade el bloqueo por IP y falsificar la IP de otro no lo provoca.
+  - Los bloqueos caducan solos y los intentos bloqueados no los prolongan.
+  - El límite de correos sigue en cinco fallos en quince minutos.
+  - `LoginAttempt.ip_address` guarda la IP de confianza.
+- [ ] T028 [P] [US2] Ampliar `backend/tests/users/test_rate_limit.py::test_success_failure_and_block_are_audited_with_ip_and_result` y `backend/tests/audit/test_auth_flow_chain.py`. `details["login_method"]` es `institutional_email` o `username_breakglass` en `SUCCESS`, `FAILURE` y `DENIED`, sin contraseña, y la auditoría conserva `client_ip()`. En `backend/tests/audit/test_admin_audit_api.py`, el detalle de un `LOGIN` incluye `login_method` y no `identifier`.
+- [ ] T029 [P] [US2] Actualizar `frontend/src/app/core/models/audit.model.spec.ts` y `frontend/src/app/features/admin/audit-log-detail/audit-log-detail.component.spec.ts`. `login_method` se rotula «Método de acceso» con los valores «Correo institucional» y «Usuario (acceso de emergencia)». Un valor desconocido se muestra tal cual y las demás claves no cambian.
+- [ ] T030 [P] [US2] Agregar a `frontend/e2e/01-sesion.e2e.ts` la entrada del Administrador por su `username` (parte local de `ACCOUNTS.admin.email`) y comprobar en la auditoría, filtrando la acción `LOGIN`, que el evento más reciente muestra «Usuario (acceso de emergencia)». Usar navegación interna (`filterAudit`) para no perder la sesión (HANDOFF, TSK-91).
+
+### Implementation for User Story 2
+
+- [ ] T031 [US2] Condicionar la rama de `username` de `authenticate_by_identifier()` a `settings.ADMIN_ALLOW_USERNAME_LOGIN` en `backend/apps/users/services/auth.py`, después de la consulta y con el hash fantasma, según R-07.
+- [ ] T032 [US2] Reescribir `lockout_remaining_seconds()` en `backend/apps/users/services/auth.py` con las reglas de la tabla «Límites de intentos» de [plan.md](plan.md#límites-de-intentos) y sus constantes. Agregar el parámetro `limiter_ip` a `login()` y guardarlo en `LoginAttempt.ip_address`. En `backend/apps/users/views.py`, pasar `limiter_ip=trusted_client_ip(request)` y conservar `ip_address=client_ip(request)` para la auditoría. Actualizar la descripción OpenAPI de los límites y regenerar `docs-site/api/openapi.yaml`.
+- [ ] T033 [US2] Agregar `login_method` a `details` en los tres eventos `LOGIN` de `backend/apps/users/services/auth.py` y a `DETAILS_ALLOWLIST` de `backend/apps/audit/serializers.py`.
+- [ ] T034 [US2] Agregar `login_method` a `DETAIL_LABELS` y el mapa `DETAIL_VALUE_LABELS` a `frontend/src/app/core/models/audit.model.ts`, extender `detailValue(value, key?)` y pasar la clave desde `audit-log-detail.component.ts`.
+
+**Checkpoint**: el Administrador entra por correo o, si la variable lo permite, por `username`. Los límites estrictos y la auditoría funcionan. US1 y US2 forman el acceso publicable.
+
+---
+
+## Phase 5: User Story 3 - Conservar el doble ciego con correos institucionales (Priority: P1)
+
+**Goal**: pruebas que demuestran que ningún correo `@unl.edu.ec` ni ninguna parte local ajena cruza el doble ciego, en API, interfaz, árbol accesible y correos de aviso.
+
+**Independent Test**: escenarios 1 a 4 de US3 con las suites ampliadas.
+
+### Tests for User Story 3 ⚠️
+
+- [ ] T035 [P] [US3] Ampliar `backend/tests/reviews/test_double_blind.py`:
+  - En `test_no_identifying_value_in_any_response`, agregar `cycle.owner.username` a los secretos y exigir que toda dirección que encuentre `[a-z0-9._-]+@unl\.edu\.ec` en `reviewer_texts` sea la del propio Revisor.
+  - En `test_no_reviewer_identity_nor_confidential_comments`, buscar en `author_texts` el correo y el `username` de cada Revisor y cualquier dirección `@unl.edu.ec` distinta de la del Autor.
+  - Si un coautor del ciclo tiene correo `@unl.edu.ec`, incluirlo como secreto.
+- [ ] T036 [P] [US3] Ampliar las comprobaciones de identidad de `backend/tests/security/test_access_matrix.py` y de `tests/reviews/test_double_blind.py::TestThreeReviewers` (desempate) con la misma búsqueda de direcciones ajenas, para todas las rutas del Revisor y del Autor de `MATRIX`.
+- [ ] T037 [P] [US3] Ampliar `backend/tests/notifications/test_phase5_notifications.py::test_the_mails_keep_the_double_blind`. El asunto y el cuerpo de cada correo de aviso no contienen direcciones `@unl.edu.ec` ni el `username` de la otra parte, y el único destinatario es el de la notificación.
+- [ ] T038 [P] [US3] Agregar `email` y `username` a `FORBIDDEN` de `frontend/src/app/features/reviewer/no-authorship.spec.ts` y comprobar que el caso de control sigue detectando una referencia prohibida.
+- [ ] T039 [P] [US3] Ampliar `frontend/e2e/support/env.ts` y `frontend/e2e/04-fuga-de-identidad.e2e.ts`:
+  - Agregar a `AUTHOR_TOKENS` y `REVIEWER_TOKENS` los correos y las partes locales de `ACCOUNTS`.
+  - Agregar `foreignInstitutionalEmails(text, own)`.
+  - En cada respuesta de la API, texto visible (`visibleText`) y árbol accesible (`page.accessibility.snapshot()` o el ayudante vigente) que recorre el flujo 10, exigir cero direcciones ajenas para la cuenta Autor–Revisor, el Revisor de Derecho y el Autor.
+
+### Implementation for User Story 3
+
+- [ ] T040 [US3] Ejecutar T035 a T039. Se espera que pasen sin cambios de código de producción (R-10). Si alguna detecta una fuga, corregirla en el serializador, la carga útil o la plantilla responsable con su lista blanca, agregar el caso a la prueba que lo encontró y registrarlo en «Resultados de verificación».
+
+**Checkpoint**: cero correos y partes locales ajenas en ambos lados del doble ciego. Constitución verificada con el nuevo dato de identidad.
+
+---
+
+## Phase 6: User Story 4 - Dar de alta cuentas con su correo institucional generado (Priority: P2)
+
+**Goal**: `generate_institutional_email()` determinista con desambiguación, `--email` opcional en `create_user`, comando `check_institutional_emails` y semillas comprobadas contra el generador.
+
+**Independent Test**: escenarios 1 a 7 de US4 con base vacía, colisiones preparadas, correos explícitos y cuentas heredadas.
+
+### Tests for User Story 4 ⚠️
+
+- [ ] T041 [P] [US4] Crear `backend/tests/users/test_institutional_email.py`:
+  - **Normalización y componentes**: cada fila de «Ejemplos del generador» de [spec.md](spec.md#ejemplos-del-generador) sobre base vacía; tildes, `ñ`, diéresis, apóstrofo, guion, mayúsculas y espacios múltiples; partículas al inicio, en medio y al final; «y» y «e»; tres nombres o apellidos.
+  - **Colisiones**: las cinco etapas de FR-010 creando las cuentas que ocupan cada variante, incluido `…c2` y `…c3`; con un solo nombre y un solo apellido, `nombre.apellido2`; variante ocupada por un `username` heredado o por una cuenta inactiva; mayúsculas en el correo ocupado.
+  - **Errores**: campo vacío o sin letras latinas y parte local de más de 64 caracteres lanzan `ProvisioningError` con «--email».
+  - **Determinismo**: dos llamadas con la misma base dan el mismo resultado.
+- [ ] T042 [P] [US4] Ampliar `backend/tests/users/test_provisioning.py`:
+  - `provision_user()` sin `email` crea la cuenta con el correo generado y `username` igual a su parte local; en una cuenta existente conserva ambos.
+  - Una alta simultánea simulada, en la que otra cuenta toma la variante entre la comprobación y el `INSERT` (parchear `_is_taken` para que la primera vez diga libre), reintenta y obtiene la siguiente sin duplicar. Tras tres intentos fallidos informa el error.
+  - `create_user` sin `--email` imprime «inicia sesión con <correo>»; con un correo distinto en una cuenta existente imprime «Correo actualizado».
+  - `check_institutional_emails` sale con 0 sin excepciones y con 1 y la lista de motivos si hay un `AUTHOR` con correo de otro dominio o un `ADMIN` con `username` desincronizado; ignora cuentas inactivas o sin roles activos.
+  - Sobre una base vacía, cada correo de `DEV_USERS` coincide con `generate_institutional_email()`. Una cuenta heredada `autor@dev.unl.edu.ec` pasa a `ana.autora@unl.edu.ec`, y repetir el comando no crea cuentas ni sufijos.
+
+### Implementation for User Story 4
+
+- [ ] T043 [US4] Implementar en `backend/apps/users/services/provisioning.py` `NAME_PARTICLES`, `NAME_CONJUNCTIONS`, `_name_components()`, `_email_candidates()`, `_is_taken()` y `generate_institutional_email()` según FR-008 a FR-012 y la tabla «Generador y alta» de [plan.md](plan.md#generador-y-alta).
+- [ ] T044 [US4] Hacer opcional `email` en `provision_user()` con la generación y los reintentos con punto de guardado de los pasos 3 y 4 de [plan.md](plan.md#generador-y-alta).
+- [ ] T045 [US4] Hacer opcional `--email` en `backend/apps/users/management/commands/create_user.py`, con su ayuda y la salida nueva.
+- [ ] T046 [US4] Crear `backend/apps/users/management/commands/check_institutional_emails.py` según FR-016.
+- [ ] T047 [US4] Agregar a `scripts/e2e/seed_e2e.py` la comprobación contra `generate_institutional_email()` antes de crear cada cuenta nueva, con un error que nombre a la persona si no coincide.
+
+**Checkpoint**: alta sin `--email` con correos únicos y predecibles, cuentas heredadas detectables y semillas coherentes con el generador.
+
+---
+
+## Phase 7: Polish & Cross-Cutting Concerns
+
+**Purpose**: verificación del piloto, documentación y verificación de SC-001 a SC-008.
+
+- [ ] T048 Ampliar la fase 8 de `scripts/verify/verify_pilot.py` (renombrarla «Alta de cuentas sin Admin y acceso por correo institucional»):
+  - `create_user alta-prueba` sin `--email` crea `alta.prueba@unl.edu.ec` y entra con ese correo.
+  - Entrar con `alta.prueba` responde `401` con `AUTH_INVALID`.
+  - El Administrador de carga entra por su `username` con la variable por defecto.
+  - `check_institutional_emails` sale con 0.
+  - Repetir `create_user` es idempotente y conserva el correo.
+  - Actualizar el número de criterios en el script, en `docs/RUNBOOK.md` y en `.spec-kit/HANDOFF.md` solo si cambia.
+- [ ] T049 [P] Actualizar `README.md` (§3.8, la sección de verificación y la de variables) y `QUICKSTART.md` (primera cuenta, tabla de cuentas de desarrollo por correo y fila de problemas frecuentes para «Credenciales inválidas» con un ID o un usuario).
+- [ ] T050 [P] Actualizar `docs/RUNBOOK.md`:
+  - §4.5: primera cuenta con o sin `--email`.
+  - §11.2: alta con correo generado o explícito, recomendación de `--email` para personas reales (R-13), `changepassword <usuario>` con la parte local y baja por correo en `shell -c`.
+  - §11.4 nueva, «Acceso de emergencia del Administrador»: qué es, cómo comprobar con `check_institutional_emails`, cómo endurecer con `ADMIN_ALLOW_USERNAME_LOGIN=0` y `docker compose up -d --force-recreate backend`, y cómo revisarlo en la auditoría.
+  - §12.11 y §13.
+  - `python3 scripts/check_runbook.py` en orden.
+- [ ] T051 [P] Actualizar `docs-site/`:
+  - `usuarios/primeros-pasos.qmd`: correo institucional, mensaje genérico y límites.
+  - `usuarios/administrador.qmd`: acceso de emergencia y su rastro en la auditoría.
+  - `ingenieria/seguridad.qmd`: tabla de decisión, costo constante, límites, IP de confianza y variable.
+  - `ingenieria/despliegue.qmd`: variable y comprobación previa.
+  - `ingenieria/pruebas.qmd`: pruebas nuevas.
+  - ADR `ingenieria/adr/0009-acceso-por-correo-institucional.qmd`, registrado en `adr/index.qmd` y en `_quarto.yml`.
+  - `python3 scripts/check_docs_site.py` en orden.
+- [ ] T052 [P] Actualizar `.spec-kit/specify.md` según la fila de documentación de [plan.md](plan.md#mapa-de-cambios-de-scripts-y-documentación): CA-HU-01-01 y CA-HU-01-04, CA-HU-01-09 y CA-HU-01-10 nuevos y CA-HU-20-08 con el método de acceso.
+- [ ] T053 Ejecutar la suite completa del backend con cobertura y `makemigrations --check --dry-run`. Exigir cero fallos y cobertura de dominio y permisos de al menos el 80 % (umbral de CI) sin bajar del 98 % registrado. Registrar el resultado frente a T001.
+- [ ] T054 Desde `frontend/`, ejecutar `npx tsc -p tsconfig.app.json --noEmit`, `npx tsc -p tsconfig.spec.json --noEmit`, `npx tsc -p e2e/tsconfig.json`, `npx ng build --configuration production` y `TZ=UTC npx ng test --watch=false`. Desde la raíz, `python3 scripts/check_frontend_build.py` y `python3 scripts/check_theme_contrast.py`. Confirmar que no aparecen avisos de presupuesto nuevos.
+- [ ] T055 Ejecutar `./scripts/e2e.sh` completo desde un stack nuevo. Exigir `01`, `04` y `06` en verde, cero infracciones axe en el inicio de sesión en ambos temas (`05`) y sin desbordes a 320 px (`07`). Registrar el número de pruebas y la duración frente a T003.
+- [ ] T056 Ejecutar `./scripts/verify_pilot.sh` y registrar el número de criterios en verde frente a T004.
+- [ ] T057 Ejecutar `graphify update .` según `CLAUDE.md` y `git diff --check` antes de cerrar la implementación. Si la CLI `graphify` no está instalada en el entorno (no lo estaba al redactar este plan), instalarla o registrar la omisión.
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (fase 1)**: sin dependencias. T002 a T006 corren en paralelo con T001.
+- **Foundational (fase 2)**: depende de la fase 1 y bloquea todas las historias. T007 a T010 en paralelo; después T011; T012 y T013 en paralelo; T014 después de T011; T015 y T016 después de T014; T017 al final.
+- **US1 (fase 3)**: depende de la fase 2.
+- **US2 (fase 4)**: depende de US1, porque condiciona la rama de `username` que crea T022 y comparte `auth.py` y `test_auth.py`.
+- **US3 (fase 5)**: depende de la fase 2 y de T016 (correos en E2E). Puede avanzar en paralelo con US1 y US2: solo toca pruebas.
+- **US4 (fase 6)**: depende de la fase 2. Puede avanzar en paralelo con US1 a US3, salvo `provisioning.py` y `test_provisioning.py`, que comparte con T008 y T011 ya cerradas.
+- **Polish (fase 7)**: T048 depende de US1, US2 y US4. T049 a T052 dependen de las historias que describen. T053 a T057 cierran.
+
+### User Story Dependencies
+
+| Historia | Depende de | Entrega independiente | Criterios |
+| --- | --- | --- | --- |
+| US1 | Fase 2 | Acceso solo por correo para roles editoriales y formulario | SC-001, SC-002 |
+| US2 | US1 | Acceso de emergencia controlado, límites y auditoría | SC-001 a SC-004 |
+| US3 | Fase 2 | Doble ciego verificado con correos y partes locales | SC-007 |
+| US4 | Fase 2 | Generador, `--email` opcional y comprobación de cuentas | SC-005, SC-006 |
+
+SC-008 (sin regresiones y validadores en orden) se verifica al cerrar cada historia y en T053 a T056.
+
+### Within Each User Story
+
+- Las pruebas se escriben primero y deben fallar.
+- Funciones de dominio antes que servicios, servicios antes que vistas y comandos, y estos antes que la interfaz y los E2E.
+- Los ayudantes de E2E se actualizan en la misma historia que cambia lo que leen.
+- La historia se cierra en su checkpoint antes de la siguiente prioridad.
+
+### Parallel Opportunities
+
+- Todas las tareas `[P]` de un bloque de pruebas corren a la vez.
+- En la fase 2: T007, T008, T009 y T010, y después T012 y T013.
+- Tras la fase 2, US3 y US4 pueden asignarse a otras personas mientras una avanza US1 y US2.
+- En la fase 7: T049, T050, T051 y T052.
+
+---
+
+## Parallel Example: Foundational
+
+```bash
+# Pruebas de fundamentos en paralelo:
+Task: "T007 Migración 0005 en backend/tests/test_migrations_006.py"
+Task: "T008 Correo explícito en backend/tests/users/test_provisioning.py"
+Task: "T009 ADMIN_ALLOW_USERNAME_LOGIN en backend/tests/test_settings.py"
+Task: "T010 trusted_client_ip() en backend/tests/test_request_context.py"
+```
+
+## Parallel Example: User Stories 3 y 4
+
+```bash
+# Tras la fase 2, dos frentes junto a US1 y US2:
+Task: "T035 Correos ajenos en backend/tests/reviews/test_double_blind.py"
+Task: "T039 Correos ajenos en frontend/e2e/04-fuga-de-identidad.e2e.ts"
+Task: "T041 Generador en backend/tests/users/test_institutional_email.py"
+```
+
+---
+
+## Implementation Strategy
+
+### MVP First (User Stories 1 y 2)
+
+1. Completar las fases 1 y 2.
+2. Completar US1 y US2: acceso por correo para todos, acceso de emergencia controlado, límites y auditoría.
+3. **Parar y validar** con `test_auth.py`, `test_rate_limit.py` y `01-sesion.e2e.ts` antes de seguir.
+
+### Incremental Delivery
+
+1. Fundamentos: todo entra por correo sin cerrar nada (fase 2).
+2. US1 cierra las vías antiguas para los roles editoriales.
+3. US2 gobierna y audita el acceso del Administrador.
+4. US3 demuestra que el doble ciego se mantiene.
+5. US4 automatiza el alta.
+6. La fase 7 cierra piloto, documentación y verificación.
+
+Cada fase cierra con su checkpoint y un commit propio con el formato del repositorio (`feat(006): …`, `test(006): …`, `docs(006): …`).
+
+### Parallel Team Strategy
+
+1. El equipo completa junto las fases 1 y 2.
+2. Persona A con US1 y luego US2. Persona B con US3. Persona C con US4.
+3. La fase 7 se cierra en conjunto.
+
+---
+
+## Resultados de verificación
+
+### Líneas base (T001 a T006)
+
+*Pendiente.*
+
+### Fundamentos (T007 a T017)
+
+*Pendiente.*
+
+### Acceso por correo (US1, T018 a T025)
+
+*Pendiente.*
+
+### Acceso del Administrador, límites y auditoría (US2, T026 a T034)
+
+*Pendiente.*
+
+### Doble ciego (US3, T035 a T040)
+
+*Pendiente.*
+
+### Generador y alta (US4, T041 a T047)
+
+*Pendiente.*
+
+### Resultados finales (T048 a T057)
+
+*Pendiente.*
