@@ -57,6 +57,7 @@ description: "Tareas de implementación de la autenticación por correo instituc
   - Una cuenta con correo de otro dominio conserva su `username`.
   - Tras migrar, crear `username` `ANA.LOPEZ` falla por `uq_user_username_lower` y el índice `idx_login_ip_time` existe en `users_login_attempt`.
   - Dos cuentas heredadas con `username` iguales sin distinguir mayúsculas detienen la migración con un mensaje que nombra sus `institutional_id`, sin cambiar ningún correo.
+  - Dos cuentas heredadas con `ana.lopez@unl.edu.ec` y `Ana.Lopez@UNL.edu.ec ` (que hoy admite `uq_user_email_lower`) detienen la migración con un mensaje que nombra ambos `institutional_id`, sin cambiar ningún correo ni `username`.
 - [ ] T008 [P] Ampliar `backend/tests/users/test_provisioning.py` con el correo explícito: se guarda recortado y en minúsculas con `username` igual a la parte local; se rechazan otro dominio (`@gmail.com`, `@dev.unl.edu.ec`, `@unl.edu.ec.com`), una parte local mal formada o de más de 64 caracteres y un correo o parte local que ya usa otra cuenta, sin crear nada; en una cuenta existente, un correo distinto actualiza `email` y `username` y `Provisioned.email_changed_from` lleva el anterior; repetir con el mismo correo no cambia nada. Deben fallar antes de T011.
 - [ ] T009 [P] Ampliar `backend/tests/test_settings.py`: `ADMIN_ALLOW_USERNAME_LOGIN` vale `True` sin la variable, `False` con `0`, `false` o un valor mal escrito, y `True` con `1`, `true`, `yes` u `on`. `config/settings/production.py` no la fija.
 - [ ] T010 [P] Crear `backend/tests/test_request_context.py` para `trusted_client_ip()`: usa `X-Real-IP` aunque `X-Forwarded-For` traiga otra IP, cae a `REMOTE_ADDR` sin `X-Real-IP` y devuelve `None` con valores que no son IP. `client_ip()` conserva su comportamiento.
@@ -66,12 +67,12 @@ description: "Tareas de implementación de la autenticación por correo instituc
 - [ ] T011 Agregar a `backend/apps/users/services/provisioning.py` `INSTITUTIONAL_EMAIL_DOMAIN`, `INSTITUTIONAL_EMAIL_PATTERN`, `MAX_LOCAL_PART`, `is_institutional_email()` y `normalize_institutional_email()` según la tabla «Generador y alta» de [plan.md](plan.md#generador-y-alta). En `provision_user()`, `email` sigue siendo obligatorio en esta fase, pero se normaliza y valida, se comprueba contra `email` y `username` ajenos, `username` pasa a ser la parte local y un correo distinto actualiza la cuenta existente. Agregar `email_changed_from` a `Provisioned` y actualizar el docstring del módulo.
 - [ ] T012 [P] Agregar `ADMIN_ALLOW_USERNAME_LOGIN = env_bool("ADMIN_ALLOW_USERNAME_LOGIN", True)` a `backend/config/settings/base.py`, con un comentario sobre el acceso de emergencia y su endurecimiento, y `ADMIN_ALLOW_USERNAME_LOGIN=1` con su comentario a `.env.example`. No agregarla a `scripts/check_env.sh`: tiene valor por defecto.
 - [ ] T013 [P] Agregar `trusted_client_ip(request)` a `backend/config/request_context.py` según R-08, con un docstring que explique por qué el límite no usa `client_ip()`.
-- [ ] T014 Declarar `uq_user_username_lower` en `User.Meta` e `idx_login_ip_time` en `LoginAttempt.Meta` de `backend/apps/users/models.py` y crear `backend/apps/users/migrations/0005_institutional_email_login.py` según la sección «Migración» de [plan.md](plan.md#migración-users0005_institutional_email_login): primero el `RunPython` y después la restricción y el índice. Comprobar `makemigrations --check --dry-run` limpio.
+- [ ] T014 Declarar `uq_user_username_lower` en `User.Meta` e `idx_login_ip_time` en `LoginAttempt.Meta` de `backend/apps/users/models.py` y crear `backend/apps/users/migrations/0005_institutional_email_login.py` según la sección «Migración» de [plan.md](plan.md#migración-users0005_institutional_email_login): primero el `RunPython`, que empieza con la comprobación previa de `username` y de correos normalizados y no escribe nada si encuentra duplicados, y después la restricción y el índice. Comprobar `makemigrations --check --dry-run` limpio.
 - [ ] T015 Cambiar a correo las entradas de las pruebas del backend listadas en R-05: `login_client()` de `tests/users/test_auth.py`, `login()` de `test_dashboard.py` y de `tests/audit/test_auth_flow_chain.py`, y las llamadas de `test_session_flow.py`, `test_role_retirement.py`, `test_rate_limit.py` y `test_provisioning.py`. Usar `user.email` de `tests/factories.py`, que ya es `<username>@unl.edu.ec`. No cambiar todavía `test_identifier_accepts_institutional_id_username_and_email`, que se reescribe en T018.
 - [ ] T016 Pasar a correos `@unl.edu.ec` las semillas y los scripts:
   - `backend/apps/users/management/commands/seed_dev_users.py`: `DEV_USERS` declara el correo de cada persona (`ana.autora`, `andres.autor`, `rosa.revisora`, `ramiro.revisor`, `rebeca.revisora`, `adriana.administradora` y `elena.autora`, todos `@unl.edu.ec`) y lo pasa a `provision_user()`, que corrige las cuentas heredadas con `@dev.unl.edu.ec`. La tabla muestra «Correo (inicia sesión)».
   - `scripts/e2e/seed_e2e.py`: `PEOPLE` declara el correo de cada persona (`elena.cabrera`, `marcela.quizhpe`, `rodrigo.valarezo`, `patricia.jaramillo`, `gonzalo.armijos`, `lucia.ochoa`, `fabian.granda`, `veronica.tapia`, `julian.espinosa` y `adriana.paredes`, todos `@unl.edu.ec`). Cada corrida fija `email` y `username` igual a la parte local, también en un stack reutilizado.
-  - `frontend/e2e/support/env.ts` agrega `email` a cada entrada de `ACCOUNTS`, y `support/api.ts` y `loginUi()` de `support/ui.ts` envían el correo. La etiqueta del campo cambia en T025.
+  - `frontend/e2e/support/env.ts` agrega `email` a cada entrada de `ACCOUNTS`, y `support/api.ts` y `loginUi()` de `support/ui.ts` envían el correo. La etiqueta del campo cambia en T025. `frontend/e2e/support/world.ts:58` usa `ACCOUNTS.author.email` en lugar del literal; `01-sesion.e2e.ts:52` y `06-teclado.e2e.ts:43` escriben `ACCOUNTS.author.email` (la etiqueta no cambia hasta T025).
   - `scripts/load/seed_users.py` usa `<identificador>@unl.edu.ec`, y `scripts/load/load_test.py` agrega `email_of(identifier)` y entra por correo en `login()` y en sus llamadas.
   - `scripts/verify/verify_pilot.py` entra por correo en las líneas de R-12 y da de alta `alta-prueba` con `--email alta.prueba@unl.edu.ec`, con la que también inicia sesión. `x@example.invalid` pasa a `x@unl.edu.ec`.
 - [ ] T017 Ejecutar T007 a T010 y las suites de T001, que deben pasar. Ejecutar `./scripts/e2e.sh` y `./scripts/verify_pilot.sh` para confirmar que todo entra ya por correo. Registrar resultados.
@@ -225,7 +226,7 @@ description: "Tareas de implementación de la autenticación por correo instituc
   - Actualizar el número de criterios en el script, en `docs/RUNBOOK.md` y en `.spec-kit/HANDOFF.md` solo si cambia.
 - [ ] T049 [P] Actualizar `README.md` (§3.8, la sección de verificación y la de variables) y `QUICKSTART.md` (primera cuenta, tabla de cuentas de desarrollo por correo y fila de problemas frecuentes para «Credenciales inválidas» con un ID o un usuario).
 - [ ] T050 [P] Actualizar `docs/RUNBOOK.md`:
-  - §4.5: primera cuenta con o sin `--email`.
+  - §4.5: primera cuenta con o sin `--email`, y qué hacer si `migrate` se detiene por correos o `username` duplicados (corregir una cuenta con `shell -c` y repetir).
   - §11.2: alta con correo generado o explícito, recomendación de `--email` para personas reales (R-13), `changepassword <usuario>` con la parte local y baja por correo en `shell -c`.
   - §11.4 nueva, «Acceso de emergencia del Administrador»: qué es, cómo comprobar con `check_institutional_emails`, cómo endurecer con `ADMIN_ALLOW_USERNAME_LOGIN=0` y `docker compose up -d --force-recreate backend`, y cómo revisarlo en la auditoría.
   - §12.11 y §13.
@@ -239,7 +240,7 @@ description: "Tareas de implementación de la autenticación por correo instituc
   - ADR `ingenieria/adr/0009-acceso-por-correo-institucional.qmd`, registrado en `adr/index.qmd` y en `_quarto.yml`.
   - `python3 scripts/check_docs_site.py` en orden.
 - [ ] T052 [P] Actualizar `.spec-kit/specify.md` según la fila de documentación de [plan.md](plan.md#mapa-de-cambios-de-scripts-y-documentación): CA-HU-01-01 y CA-HU-01-04, CA-HU-01-09 y CA-HU-01-10 nuevos y CA-HU-20-08 con el método de acceso.
-- [ ] T053 Ejecutar la suite completa del backend con cobertura y `makemigrations --check --dry-run`. Exigir cero fallos y cobertura de dominio y permisos de al menos el 80 % (umbral de CI) sin bajar del 98 % registrado. Registrar el resultado frente a T001.
+- [ ] T053 Ejecutar la suite completa del backend con cobertura y con `API_DOCS_ENABLED=1` (sin ella, `tests/test_openapi.py` da 5 fallos de entorno), y ejecutar `makemigrations --check --dry-run`. Exigir cero fallos y cobertura de dominio y permisos de al menos el 80 % (umbral de CI) sin bajar del 98 % registrado. Registrar el resultado frente a T001.
 - [ ] T054 Desde `frontend/`, ejecutar `npx tsc -p tsconfig.app.json --noEmit`, `npx tsc -p tsconfig.spec.json --noEmit`, `npx tsc -p e2e/tsconfig.json`, `npx ng build --configuration production` y `TZ=UTC npx ng test --watch=false`. Desde la raíz, `python3 scripts/check_frontend_build.py` y `python3 scripts/check_theme_contrast.py`. Confirmar que no aparecen avisos de presupuesto nuevos.
 - [ ] T055 Ejecutar `./scripts/e2e.sh` completo desde un stack nuevo. Exigir `01`, `04` y `06` en verde, cero infracciones axe en el inicio de sesión en ambos temas (`05`) y sin desbordes a 320 px (`07`). Registrar el número de pruebas y la duración frente a T003.
 - [ ] T056 Ejecutar `./scripts/verify_pilot.sh` y registrar el número de criterios en verde frente a T004.
@@ -382,7 +383,15 @@ Se ejecutaron ambos `grep` de T006 y se revisaron los serializadores, las vistas
 
 ### Fundamentos (T007 a T017)
 
-*Pendiente.*
+El 15/12/2026 se incorporaron las decisiones aprobadas para R-11, T016 y T053. La fase quedó detenida antes de escribir T007–T010.
+
+**Discrepancia en T014.** El plan afirma que se puede recortar y pasar a minúsculas todo correo sin colisiones porque existe `uq_user_email_lower`. La restricción de `backend/apps/users/migrations/0001_initial.py:107-110` aplica solo `Lower("email")`. El alta vigente de `backend/apps/users/services/provisioning.py:76-85` compara el correo sin distinguir mayúsculas y lo guarda sin recortarlo. Puede admitir `ana.lopez@unl.edu.ec` y `Ana.Lopez@UNL.edu.ec ` en dos cuentas distintas. Tras recortar ambos correos, la restricción existente impide guardar el segundo.
+
+Se comprobó el caso con `docker run --rm --network none --user postgres -i postgres:16-alpine` y `psql -X -h /tmp -v ON_ERROR_STOP=1 -d postgres` sobre una tabla temporal con índice único en `lower(email)`. PostgreSQL aceptó las dos filas. El recuento de `lower(btrim(email))` dio un solo valor y la actualización falló por `uq_user_email_lower` (código de salida 3, 2,90 s). Se usaron datos ficticios sin conexión a la base del proyecto.
+
+T007–T017 quedan pendientes hasta que el plan defina qué hacer cuando dos correos heredados coinciden tras recortarlos y pasarlos a minúsculas. El plan solo define el tratamiento de colisiones de `username`. No se ejecutaron las suites de la fase 2.
+
+**Resolución (Claude Code, 15/12/2026).** La migración hace una comprobación previa de `Lower(username)` y de `Lower(Trim(email))` y, si encuentra duplicados, se detiene sin escribir y lista los `institutional_id`. Se actualizaron FR-015 y los casos límite de `spec.md`, R-02, la sección «Migración» y los riesgos de `plan.md`, y T007, T014 y T050.
 
 ### Acceso por correo (US1, T018 a T025)
 
