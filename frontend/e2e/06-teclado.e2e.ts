@@ -40,7 +40,7 @@ test('inicio de sesión completo solo con el teclado', async ({ page }) => {
     await page.keyboard.press('Tab');
   }
   await expect(identifier).toBeFocused();
-  await page.keyboard.type(ACCOUNTS.author.id);
+  await page.keyboard.type(ACCOUNTS.author.email);
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Contraseña')).toBeFocused();
   await page.keyboard.type(PASSWORD);

@@ -60,16 +60,16 @@ def attempt(client, identifier, password, **extra):
 
 class TestLoginRateLimit:
     def test_five_failures_answer_401_then_the_sixth_answers_429(self) -> None:
-        make_user()
+        user = make_user()
         client = APIClient()
 
         for _ in range(5):
-            response = attempt(client, "INST-1001", WRONG_PASSWORD)
+            response = attempt(client, user.email, WRONG_PASSWORD)
             assert response.status_code == 401
             assert response.json()["error"]["message"] == GENERIC_AUTH_MESSAGE
 
         # Sexto intento dentro de la ventana: bloqueado con 429.
-        sixth = attempt(client, "INST-1001", CORRECT_PASSWORD)
+        sixth = attempt(client, user.email, CORRECT_PASSWORD)
         assert sixth.status_code == 429
         error = sixth.json()["error"]
         assert error["code"] == "AUTH_LOCKED"
@@ -80,18 +80,18 @@ class TestLoginRateLimit:
     def test_blocked_identifier_does_not_reveal_whether_the_account_exists(self) -> None:
         # Cuenta real bloqueada: 429 incluso con la contraseña CORRECTA,
         # porque el bloqueo se comprueba antes de validar credenciales.
-        make_user()
+        user = make_user()
         client = APIClient()
         for _ in range(5):
-            attempt(client, "INST-1001", WRONG_PASSWORD)
-        real = attempt(client, "INST-1001", CORRECT_PASSWORD)
+            attempt(client, user.email, WRONG_PASSWORD)
+        real = attempt(client, user.email, CORRECT_PASSWORD)
         assert real.status_code == 429
 
         # Identificador inexistente golpeado igual: misma respuesta.
         ghost_client = APIClient()
         for _ in range(5):
-            attempt(ghost_client, "cuenta.fantasma", WRONG_PASSWORD)
-        ghost = attempt(ghost_client, "cuenta.fantasma", CORRECT_PASSWORD)
+            attempt(ghost_client, "cuenta.fantasma@unl.edu.ec", WRONG_PASSWORD)
+        ghost = attempt(ghost_client, "cuenta.fantasma@unl.edu.ec", CORRECT_PASSWORD)
         assert ghost.status_code == 429
         assert ghost.json()["error"]["code"] == real.json()["error"]["code"]
         assert ghost.json()["error"]["message"] == real.json()["error"]["message"]
@@ -100,8 +100,8 @@ class TestLoginRateLimit:
         user = make_user()
         client = APIClient()
         for _ in range(5):
-            attempt(client, "INST-1001", WRONG_PASSWORD)
-        assert attempt(client, "INST-1001", CORRECT_PASSWORD).status_code == 429
+            attempt(client, user.email, WRONG_PASSWORD)
+        assert attempt(client, user.email, CORRECT_PASSWORD).status_code == 429
 
         # La ventana vence: los cinco fallos quedan fuera de los quince
         # minutos y el identificador vuelve a aceptar el acceso sin que
@@ -109,29 +109,29 @@ class TestLoginRateLimit:
         LoginAttempt.objects.update(
             attempted_at=timezone.now() - LOCKOUT_WINDOW - timedelta(minutes=1)
         )
-        response = attempt(client, "INST-1001", CORRECT_PASSWORD)
+        response = attempt(client, user.email, CORRECT_PASSWORD)
         assert response.status_code == 200
         assert response.json()["user"]["id"] == str(user.id)
 
     def test_blocked_attempts_do_not_extend_the_lock(self) -> None:
-        make_user()
+        user = make_user()
         client = APIClient()
         for _ in range(5):
-            attempt(client, "INST-1001", WRONG_PASSWORD)
+            attempt(client, user.email, WRONG_PASSWORD)
         for _ in range(3):
-            assert attempt(client, "INST-1001", CORRECT_PASSWORD).status_code == 429
+            assert attempt(client, user.email, CORRECT_PASSWORD).status_code == 429
 
         # Los intentos rechazados por el bloqueo no cuentan como fallos
         # nuevos: el candado caduca exactamente con la ventana.
         assert LoginAttempt.objects.count() == 5
 
     def test_the_limit_counts_identifiers_case_insensitively(self) -> None:
-        make_user()
+        user = make_user()
         client = APIClient()
         statuses = []
-        for identifier in ("INST-1001", "inst-1001", "INST-1001"):
+        for identifier in (user.email.upper(), user.email, user.email.upper()):
             statuses.append(attempt(client, identifier, WRONG_PASSWORD).status_code)
-        for identifier in ("inst-1001", "INST-1001", "inst-1001"):
+        for identifier in (user.email, user.email.upper(), user.email):
             statuses.append(attempt(client, identifier, WRONG_PASSWORD).status_code)
 
         assert statuses == [401, 401, 401, 401, 401, 429]
@@ -146,11 +146,11 @@ class TestLoginAudit:
             "HTTP_USER_AGENT": "pytest-agent",
         }
 
-        attempt(client, "INST-1001", WRONG_PASSWORD, **extra)  # FAILURE
-        attempt(client, "INST-1001", CORRECT_PASSWORD, **extra)  # SUCCESS
+        attempt(client, user.email, WRONG_PASSWORD, **extra)  # FAILURE
+        attempt(client, user.email, CORRECT_PASSWORD, **extra)  # SUCCESS
         for _ in range(4):
-            attempt(client, "INST-1001", WRONG_PASSWORD, **extra)  # 4 FAILURE
-        blocked = attempt(client, "INST-1001", CORRECT_PASSWORD, **extra)
+            attempt(client, user.email, WRONG_PASSWORD, **extra)  # 4 FAILURE
+        blocked = attempt(client, user.email, CORRECT_PASSWORD, **extra)
         assert blocked.status_code == 429
 
         successes = AuditLog.objects.filter(
@@ -170,16 +170,16 @@ class TestLoginAudit:
         assert "Límite de intentos" in denials.first().reason
 
         for entry in AuditLog.objects.filter(action="LOGIN"):
-            assert entry.details["identifier"] == "inst-1001"
+            assert entry.details["identifier"] == user.email
             assert entry.ip_address == "192.0.2.9"
             assert entry.user_agent == "pytest-agent"
             assert entry.request_id
 
     def test_attempts_and_audit_never_store_the_password(self) -> None:
-        make_user()
+        user = make_user()
         client = APIClient()
-        attempt(client, "INST-1001", WRONG_PASSWORD)
-        attempt(client, "INST-1001", CORRECT_PASSWORD)
+        attempt(client, user.email, WRONG_PASSWORD)
+        attempt(client, user.email, CORRECT_PASSWORD)
 
         assert LoginAttempt.objects.count() == 2
         for row in LoginAttempt.objects.all():
@@ -197,13 +197,13 @@ class TestLoginAudit:
             assert WRONG_PASSWORD not in blob
 
     def test_attempt_registry_keeps_identifier_and_result(self) -> None:
-        make_user()
+        user = make_user()
         client = APIClient()
-        attempt(client, "INST-1001", WRONG_PASSWORD, HTTP_X_FORWARDED_FOR="203.0.113.5")
-        attempt(client, "INST-1001", CORRECT_PASSWORD)
+        attempt(client, user.email, WRONG_PASSWORD, HTTP_X_FORWARDED_FOR="203.0.113.5")
+        attempt(client, user.email, CORRECT_PASSWORD)
 
         failed, ok = LoginAttempt.objects.order_by("id")
-        assert failed.identifier == "inst-1001"  # clave normalizada
+        assert failed.identifier == user.email  # clave normalizada
         assert failed.successful is False
         assert failed.ip_address == "203.0.113.5"
         assert ok.successful is True
@@ -211,7 +211,7 @@ class TestLoginAudit:
     def test_audit_unavailable_answers_503_and_issues_no_session(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        make_user()
+        user = make_user()
 
         def broken_save(*args, **kwargs):
             raise IntegrityError("simulated audit write failure")
@@ -219,7 +219,7 @@ class TestLoginAudit:
         monkeypatch.setattr(AuditLog, "save", broken_save)
 
         client = APIClient()
-        response = attempt(client, "INST-1001", CORRECT_PASSWORD)
+        response = attempt(client, user.email, CORRECT_PASSWORD)
 
         assert response.status_code == 503
         assert response.json()["error"]["code"] == "AUDIT_UNAVAILABLE"

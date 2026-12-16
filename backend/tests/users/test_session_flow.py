@@ -65,7 +65,7 @@ class TestLockoutScenario:
         for _ in range(5):
             failed = client.post(
                 LOGIN_URL,
-                {"identifier": user.institutional_id, "password": WRONG_PASSWORD},
+                {"identifier": user.email, "password": WRONG_PASSWORD},
                 format="json",
             )
             assert failed.status_code == 401
@@ -74,7 +74,7 @@ class TestLockoutScenario:
         # Sexto intento, incluso con la contraseña correcta: bloqueado.
         blocked = client.post(
             LOGIN_URL,
-            {"identifier": user.institutional_id, "password": FACTORY_PASSWORD},
+            {"identifier": user.email, "password": FACTORY_PASSWORD},
             format="json",
         )
         assert blocked.status_code == 429
@@ -84,7 +84,7 @@ class TestLockoutScenario:
         LoginAttempt.objects.update(
             attempted_at=timezone.now() - timedelta(minutes=16)
         )
-        _, response = login(user.institutional_id)
+        _, response = login(user.email)
         assert response.status_code == 200
 
 
@@ -93,8 +93,8 @@ class TestInactiveAccountScenario:
         inactive = with_roles(UserFactory(is_active=False), "AUTHOR")
         active = with_roles(UserFactory(), "AUTHOR")
 
-        _, inactive_response = login(inactive.institutional_id)
-        _, wrong_response = login(active.institutional_id, password=WRONG_PASSWORD)
+        _, inactive_response = login(inactive.email)
+        _, wrong_response = login(active.email, password=WRONG_PASSWORD)
 
         assert inactive_response.status_code == wrong_response.status_code == 401
         error_inactive = inactive_response.json()["error"]
@@ -108,7 +108,7 @@ class TestInactiveAccountScenario:
 class TestRevokedRefreshScenario:
     def test_logout_revokes_the_refresh_and_it_never_rotates_again(self) -> None:
         user = with_roles(UserFactory(), "REVIEWER")
-        client, response = login(user.institutional_id)
+        client, response = login(user.email)
         access = response.json()["access"]
         live_cookie = client.cookies[COOKIE].value
 

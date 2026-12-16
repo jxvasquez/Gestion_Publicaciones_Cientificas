@@ -93,7 +93,7 @@ class TestAuthFlowChain:
         client = APIClient()
         response = client.post(
             LOGIN_URL,
-            {"identifier": user.institutional_id, "password": FACTORY_PASSWORD},
+            {"identifier": user.email, "password": FACTORY_PASSWORD},
             format="json",
         )
 
@@ -108,7 +108,7 @@ class TestAuthFlowChain:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         user = with_roles(UserFactory(), "AUTHOR")
-        client, response = login(user.institutional_id)
+        client, response = login(user.email)
         access = response.json()["access"]
         jti = _jti_of(client.cookies[COOKIE].value)
 

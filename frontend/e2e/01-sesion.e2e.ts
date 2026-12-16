@@ -49,7 +49,7 @@ test.describe('Flujo 1 — sesión y panel multirrol', () => {
     page,
   }) => {
     await page.goto('/login');
-    await page.getByLabel('Identificador institucional').fill(ACCOUNTS.author.id);
+    await page.getByLabel('Identificador institucional').fill(ACCOUNTS.author.email);
     await page.getByLabel('Contraseña').fill(`${PASSWORD}-mal`);
     await page.getByRole('button', { name: 'Ingresar' }).click();
     const wrong = await page.getByRole('alert').filter({ hasText: /./ }).first().innerText();

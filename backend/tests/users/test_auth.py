@@ -58,7 +58,7 @@ def assign_roles(user: User, *codes: str) -> User:
     return user
 
 
-def login_client(identifier: str = "INST-1001", password: str = PASSWORD):
+def login_client(identifier: str, password: str = PASSWORD):
     """Log in through the real endpoint and return the authenticated client."""
     client = APIClient()
     response = client.post(
@@ -78,7 +78,7 @@ def decode_payload(token: str) -> dict:
 class TestLogin:
     def test_login_returns_access_user_roles_and_sets_refresh_cookie(self) -> None:
         user = assign_roles(make_user(), "AUTHOR", "REVIEWER")
-        client, response = login_client()
+        client, response = login_client(user.email)
         body = response.json()
 
         assert body["access"]
@@ -108,8 +108,8 @@ class TestLogin:
             assert response.json()["user"]["id"] == str(user.id)
 
     def test_invalid_inactive_and_unknown_answer_the_same_generic_message(self) -> None:
-        make_user()
-        make_user(
+        active = make_user()
+        inactive = make_user(
             username="b.martinez",
             institutional_id="INST-1002",
             email="b.martinez@unl.edu.ec",
@@ -117,9 +117,9 @@ class TestLogin:
         )
 
         cases = (
-            ("a.lopez", "contrasena-equivocada"),  # contraseña incorrecta
-            ("b.martinez", PASSWORD),  # cuenta inactiva
-            ("no.existe", PASSWORD),  # cuenta inexistente
+            (active.email, "contrasena-equivocada"),  # contraseña incorrecta
+            (inactive.email, PASSWORD),  # cuenta inactiva
+            ("no.existe@unl.edu.ec", PASSWORD),  # cuenta inexistente
         )
         messages = set()
         for identifier, password in cases:
@@ -147,7 +147,7 @@ class TestLogin:
 class TestRefresh:
     def test_refresh_rotates_the_token_on_every_use(self) -> None:
         user = assign_roles(make_user(), "AUTHOR")
-        client, _ = login_client()
+        client, _ = login_client(user.email)
         first_token = client.cookies[COOKIE].value
 
         response = client.post(REFRESH_URL, format="json")
@@ -181,8 +181,8 @@ class TestRefresh:
         )
 
     def test_reusing_a_rotated_token_revokes_its_replacement(self) -> None:
-        assign_roles(make_user(), "AUTHOR")
-        client, _ = login_client()
+        user = assign_roles(make_user(), "AUTHOR")
+        client, _ = login_client(user.email)
         old_token = client.cookies[COOKIE].value
 
         client.post(REFRESH_URL, format="json")
@@ -209,8 +209,8 @@ class TestRefresh:
         assert response.json()["error"]["code"] == "AUTH_INVALID"
 
     def test_refresh_rejects_tokens_past_the_idle_window(self) -> None:
-        assign_roles(make_user(), "AUTHOR")
-        client, _ = login_client()
+        user = assign_roles(make_user(), "AUTHOR")
+        client, _ = login_client(user.email)
 
         record = RefreshTokenRecord.objects.get(revoked_at__isnull=True)
         idle = timedelta(minutes=settings.SESSION_IDLE_MINUTES)
@@ -224,7 +224,7 @@ class TestRefresh:
 
     def test_refresh_rejects_a_disabled_account_even_with_valid_cookie(self) -> None:
         user = assign_roles(make_user(), "AUTHOR")
-        client, _ = login_client()
+        client, _ = login_client(user.email)
 
         user.is_active = False
         user.save(update_fields=["is_active"])
@@ -237,7 +237,7 @@ class TestRefresh:
 
     def test_refresh_returns_roles_reread_from_the_database(self) -> None:
         user = assign_roles(make_user(), "AUTHOR", "REVIEWER")
-        client, _ = login_client()
+        client, _ = login_client(user.email)
 
         UserRole.objects.filter(user=user, role__code="AUTHOR").update(
             is_active=False, revoked_at=timezone.now()
@@ -250,8 +250,8 @@ class TestRefresh:
 
 class TestLogout:
     def test_logout_revokes_the_current_refresh_and_clears_the_cookie(self) -> None:
-        assign_roles(make_user(), "AUTHOR")
-        client, login_response = login_client()
+        user = assign_roles(make_user(), "AUTHOR")
+        client, login_response = login_client(user.email)
         access = login_response.json()["access"]
         live_token = client.cookies[COOKIE].value
 
@@ -276,8 +276,8 @@ class TestLogout:
         assert response.json()["error"]["code"] == "AUTH_INVALID"
 
     def test_logout_is_idempotent_and_keeps_the_first_reason(self) -> None:
-        assign_roles(make_user(), "AUTHOR")
-        client, login_response = login_client()
+        user = assign_roles(make_user(), "AUTHOR")
+        client, login_response = login_client(user.email)
         access = login_response.json()["access"]
 
         first = client.post(LOGOUT_URL, HTTP_AUTHORIZATION=f"Bearer {access}")
@@ -293,7 +293,7 @@ class TestMe:
 
     def test_me_rereads_roles_from_the_database_not_from_the_claim(self) -> None:
         user = assign_roles(make_user(), "AUTHOR", "REVIEWER")
-        client, login_response = login_client()
+        client, login_response = login_client(user.email)
         access = login_response.json()["access"]
 
         # El claim del token aún dice ["AUTHOR", "REVIEWER"]...
@@ -312,7 +312,7 @@ class TestMe:
 
     def test_me_rejects_a_session_whose_account_was_disabled(self) -> None:
         user = assign_roles(make_user(), "AUTHOR")
-        client, login_response = login_client()
+        client, login_response = login_client(user.email)
         access = login_response.json()["access"]
 
         user.is_active = False

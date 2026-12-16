@@ -42,6 +42,10 @@ from urllib.parse import urlparse
 
 MIB = 1024 * 1024
 
+
+def email_of(identifier: str) -> str:
+    return f"{identifier}@unl.edu.ec"
+
 # Carrera del catálogo que siembra scripts/load/seed_users.py y seis revisores que la comparten
 # (cada manuscrito recibe a dos; con el tope de 5 activas hay cupo para toda la siembra).
 AREA_CODE = "ingenieria-en-computacion"
@@ -329,10 +333,10 @@ class Scenario:
         self.tokens: dict[str, str] = {}
 
     # -- utilidades -------------------------------------------------------
-    def login(self, identifier: str, phase: str = "login") -> str | None:
+    def login(self, email: str, phase: str = "login") -> str | None:
         status, _, payload = self.api.call(
             "POST", "/api/v1/auth/login/", phase=phase,
-            json_body={"identifier": identifier, "password": self.args.password},
+            json_body={"identifier": email, "password": self.args.password},
         )
         return as_json(payload).get("access") if status == 200 else None
 
@@ -373,7 +377,7 @@ class Scenario:
     def phase_login(self) -> None:
         users = self.args.users
         print(f"\n1. Login de {users} autores a la vez", flush=True)
-        results = self.parallel(users, lambda i: self.login(f"load-author-{i:02d}"))
+        results = self.parallel(users, lambda i: self.login(email_of(f"load-author-{i:02d}")))
         for i, token in enumerate(results):
             if token:
                 self.tokens[f"author-{i:02d}"] = token
@@ -382,14 +386,14 @@ class Scenario:
         p95 = percentile(self.report.timings["login"], 95)
         self.report.check("p95 del login menor a 10 s", p95 < 10, f"p95={p95:.2f} s")
         for who in REVIEWERS:
-            self.tokens[who] = self.login(f"load-{who}") or ""
+            self.tokens[who] = self.login(email_of(f"load-{who}")) or ""
         self.report.check("los revisores inician sesión", all(self.tokens[who] for who in REVIEWERS))
 
     # -- 2. siembra por la API real ---------------------------------------
     def create_submitted(self, index: int, pdf: bytes, phase: str) -> tuple[str, str] | None:
         token = self.tokens[f"author-{index:02d}"]
         authors = [{
-            "full_name": f"Autor{index:02d} Carga", "email": f"load-author-{index:02d}@carga.invalid",
+            "full_name": f"Autor{index:02d} Carga", "email": email_of(f"load-author-{index:02d}"),
             "affiliation": "Universidad Nacional de Loja", "is_corresponding": True,
         }]
         status, _, payload = self.api.call(
@@ -570,7 +574,7 @@ class Scenario:
                            "abstract": "Resumen.", "keywords": ["carga"], "areas": [AREA_CODE],
                            "language": "es", "authors": [{
                                "full_name": f"Autor{base + i:02d} Carga",
-                               "email": f"load-author-{base + i:02d}@carga.invalid",
+                               "email": email_of(f"load-author-{base + i:02d}"),
                                "affiliation": "UNL", "is_corresponding": True}]},
             )
             manuscript_id = as_json(created[2]).get("id")
@@ -641,7 +645,7 @@ class Scenario:
             json_body={"title": f"Borde {uuid.uuid4().hex[:6]}", "abstract": "Resumen.",
                        "keywords": ["borde"], "areas": [AREA_CODE], "language": "es",
                        "authors": [{"full_name": f"Autor{index:02d} Carga",
-                                    "email": f"load-author-{index:02d}@carga.invalid",
+                                    "email": email_of(f"load-author-{index:02d}"),
                                     "affiliation": "UNL", "is_corresponding": True}]},
         )
         return token, as_json(created[2]).get("id", "")

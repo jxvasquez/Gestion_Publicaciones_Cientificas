@@ -9,7 +9,7 @@ import {
   submitManuscript,
   waitForStatus,
 } from './api';
-import { COMPUTING, RUN, Who } from './env';
+import { ACCOUNTS, COMPUTING, RUN, Who } from './env';
 
 /** Datos con los que las pruebas de accesibilidad, teclado y responsive recorren cada pantalla. */
 export interface World {
@@ -55,7 +55,7 @@ export async function buildWorld(tag: string): Promise<World> {
     authors: [
       {
         full_name: 'Marcela Quizhpe Ordóñez',
-        email: 'e2e-autor@e2e.unl.edu.ec',
+        email: ACCOUNTS.author.email,
         affiliation: 'UNL',
         is_corresponding: true,
       },

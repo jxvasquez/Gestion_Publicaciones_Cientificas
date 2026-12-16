@@ -11,34 +11,26 @@ guarda), LOAD_USERS (cantidad de autores, 50 por defecto). Es idempotente.
 
 import os
 
-from django.contrib.auth import get_user_model
 from django.core.management import call_command
 
-from apps.users.models import AcademicArea, ReviewerProfile, Role, UserRole
+from apps.users.models import AcademicArea, ReviewerProfile
+from apps.users.services.provisioning import provision_user
 
 PASSWORD = os.environ["LOAD_PASSWORD"]
 AUTHORS = int(os.environ.get("LOAD_USERS", "50"))
 
 call_command("seed_roles", verbosity=0)
-User = get_user_model()
 
 
-def ensure(identifier: str, first_name: str, role_code: str) -> None:
-    user, created = User.objects.get_or_create(
+def ensure(identifier: str, first_name: str, role_code: str):
+    return provision_user(
         institutional_id=identifier,
-        defaults={
-            "username": identifier,
-            "email": f"{identifier}@carga.invalid",
-            "first_name": first_name,
-            "last_name": "Carga",
-        },
-    )
-    # La contraseña se fija siempre: cada corrida usa una nueva.
-    user.set_password(PASSWORD)
-    user.save(update_fields=["password"])
-    UserRole.objects.get_or_create(
-        user=user, role=Role.objects.get(code=role_code), is_active=True
-    )
+        first_name=first_name,
+        last_name="Carga",
+        email=f"{identifier}@unl.edu.ec",
+        roles=[role_code],
+        password=PASSWORD,
+    ).user
 
 
 for number in range(AUTHORS):
@@ -50,9 +42,9 @@ AREA = AcademicArea.objects.get_or_create(
 )[0]
 for number in range(1, 7):
     identifier = f"load-reviewer-{number}"
-    ensure(identifier, f"Revisor{number}", "REVIEWER")
+    user = ensure(identifier, f"Revisor{number}", "REVIEWER")
     profile, _ = ReviewerProfile.objects.update_or_create(
-        user=User.objects.get(institutional_id=identifier), defaults={"is_available": True}
+        user=user, defaults={"is_available": True}
     )
     profile.areas.set([AREA])
 print(f"SEED_OK authors={AUTHORS} reviewers=6")

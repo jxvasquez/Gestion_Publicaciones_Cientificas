@@ -1,5 +1,8 @@
 """Tests for project-level settings and app registration."""
 
+from inspect import getsourcefile
+from runpy import run_path
+
 import pytest
 from django.conf import settings
 
@@ -147,3 +150,28 @@ def test_production_never_mounts_the_django_admin(monkeypatch: pytest.MonkeyPatc
     production = _import_production(monkeypatch, ADMIN_ENABLED="1")
 
     assert production.ADMIN_ENABLED is False
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    (None, True), ("0", False), ("false", False), ("ture", False),
+    ("1", True), ("true", True), ("yes", True), ("on", True),
+])
+def test_admin_username_login_reads_the_environment(monkeypatch, value, expected) -> None:
+    from config.settings import base
+
+    if value is None:
+        monkeypatch.delenv("ADMIN_ALLOW_USERNAME_LOGIN", raising=False)
+    else:
+        monkeypatch.setenv("ADMIN_ALLOW_USERNAME_LOGIN", value)
+
+    assert run_path(getsourcefile(base))["ADMIN_ALLOW_USERNAME_LOGIN"] is expected
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_production_inherits_admin_username_login(monkeypatch, allowed) -> None:
+    from config.settings import base
+
+    with monkeypatch.context() as patch:
+        patch.setattr(base, "ADMIN_ALLOW_USERNAME_LOGIN", allowed)
+        assert _import_production(patch).ADMIN_ALLOW_USERNAME_LOGIN is allowed
+    _import_production(monkeypatch)

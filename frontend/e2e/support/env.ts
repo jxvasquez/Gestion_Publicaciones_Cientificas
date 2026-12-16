@@ -13,17 +13,37 @@ export type Who =
 
 export const PASSWORD = process.env['E2E_PASSWORD'] ?? '';
 
-export const ACCOUNTS: Record<Who, { id: string; name: string }> = {
-  authorReviewer: { id: 'e2e-dual', name: 'Elena Cabrera Rojas' },
-  author: { id: 'e2e-autor', name: 'Marcela Quizhpe Ordóñez' },
-  reviewer1: { id: 'e2e-rev-1', name: 'Rodrigo Valarezo Cueva' },
-  reviewer2: { id: 'e2e-rev-2', name: 'Patricia Jaramillo Soto' },
-  reviewer3: { id: 'e2e-rev-3', name: 'Gonzalo Armijos Pineda' },
-  reviewer4: { id: 'e2e-rev-4', name: 'Lucía Ochoa Berrezueta' },
-  reviewer5: { id: 'e2e-rev-5', name: 'Fabián Granda Loaiza' },
-  reviewer6: { id: 'e2e-rev-6', name: 'Verónica Tapia Ludeña' },
-  reviewerLaw: { id: 'e2e-rev-derecho', name: 'Julián Espinosa Vivanco' },
-  admin: { id: 'e2e-admin', name: 'Adriana Paredes León' },
+export const ACCOUNTS: Record<Who, { id: string; name: string; email: string }> = {
+  authorReviewer: {
+    id: 'e2e-dual',
+    email: 'elena.cabrera@unl.edu.ec',
+    name: 'Elena Cabrera Rojas',
+  },
+  author: { id: 'e2e-autor', email: 'marcela.quizhpe@unl.edu.ec', name: 'Marcela Quizhpe Ordóñez' },
+  reviewer1: {
+    id: 'e2e-rev-1',
+    email: 'rodrigo.valarezo@unl.edu.ec',
+    name: 'Rodrigo Valarezo Cueva',
+  },
+  reviewer2: {
+    id: 'e2e-rev-2',
+    email: 'patricia.jaramillo@unl.edu.ec',
+    name: 'Patricia Jaramillo Soto',
+  },
+  reviewer3: {
+    id: 'e2e-rev-3',
+    email: 'gonzalo.armijos@unl.edu.ec',
+    name: 'Gonzalo Armijos Pineda',
+  },
+  reviewer4: { id: 'e2e-rev-4', email: 'lucia.ochoa@unl.edu.ec', name: 'Lucía Ochoa Berrezueta' },
+  reviewer5: { id: 'e2e-rev-5', email: 'fabian.granda@unl.edu.ec', name: 'Fabián Granda Loaiza' },
+  reviewer6: { id: 'e2e-rev-6', email: 'veronica.tapia@unl.edu.ec', name: 'Verónica Tapia Ludeña' },
+  reviewerLaw: {
+    id: 'e2e-rev-derecho',
+    email: 'julian.espinosa@unl.edu.ec',
+    name: 'Julián Espinosa Vivanco',
+  },
+  admin: { id: 'e2e-admin', email: 'adriana.paredes@unl.edu.ec', name: 'Adriana Paredes León' },
 };
 
 /** Los seis revisores de Ingeniería en Computación: cada manuscrito de esa carrera recibe a dos. */

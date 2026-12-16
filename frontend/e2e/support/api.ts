@@ -33,7 +33,7 @@ export class Api {
     const ctx = await request.newContext({ ignoreHTTPSErrors: true });
     const base = process.env['E2E_BASE_URL'] ?? 'https://localhost:20443';
     const res = await ctx.post(`${base}/api/v1/auth/login/`, {
-      data: { identifier: ACCOUNTS[who].id, password: PASSWORD },
+      data: { identifier: ACCOUNTS[who].email, password: PASSWORD },
     });
     expect(res.status(), `login de ${who}`).toBe(200);
     const body = await payload(res);
