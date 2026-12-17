@@ -95,7 +95,7 @@ description: "Tareas de implementación de la autenticación por correo instituc
   - El correo en mayúsculas o con espacios da `200`.
   - `username`, ID institucional, correo de otro dominio y los identificadores anómalos de los casos límite dan `401`.
   - Cada `401` es igual, en estado, cuerpo sin `meta.request_id` y cabeceras sin `X-Request-ID`, al de una contraseña errónea, deja un `LoginAttempt` fallido y un evento `LOGIN` `FAILURE`.
-- [ ] T019 [P] [US1] Agregar a `backend/tests/users/test_auth.py` la prueba de costo de SC-002. En cada fila de la tabla, envolver `make_password` y `check_password` de `apps.users.services.auth` y `User.check_password` con `unittest.mock.patch(..., wraps=...)` y exigir exactamente una derivación por intento. Con `CaptureQueriesContext`, exigir exactamente una consulta `SELECT` sobre `users_user` antes de validar la contraseña.
+- [ ] T019 [P] [US1] Agregar a `backend/tests/users/test_auth.py` la prueba de costo de SC-002. En cada fila de la tabla, envolver con `unittest.mock.patch(..., wraps=...)` `User.check_password` y `_burn_password_hash` y exigir exactamente una verificación por intento. Envolver `PBKDF2PasswordHasher.encode`, sumar su argumento `iterations` y exigir en todo intento rechazado una suma igual al factor vigente (`PBKDF2PasswordHasher.iterations`). Repetir las filas con contraseña errónea sobre una cuenta con hash heredado de la mitad de iteraciones (`make_password(..., hasher=<subclase con menos iteraciones>)`): la suma debe ser también el factor vigente y el hash no debe cambiar. Con contraseña correcta y hash heredado, el acceso funciona y el hash queda re-cifrado al factor vigente. Con `CaptureQueriesContext`, exigir exactamente una consulta `SELECT` sobre `users_user` antes de validar la contraseña.
 - [ ] T020 [P] [US1] Actualizar `frontend/src/app/features/auth/login/login.component.spec.ts`:
   - El campo se rotula «Correo institucional», tiene `type="text"`, `inputmode="email"`, `autocomplete="username"`, `autocapitalize="none"` y `spellcheck="false"`, y su `aria-describedby` incluye `identifier-hint` con «nombre.apellido@unl.edu.ec».
   - Vacío muestra «Escriba su correo institucional.».
@@ -460,7 +460,41 @@ El piloto se ejecutó en una copia temporal del código de trabajo con un `.env`
 
 ### Acceso por correo (US1, T018 a T025)
 
-*Pendiente.*
+**Bloqueada antes de T018.** El paso 4 del «Flujo del inicio de sesión» prescribe `check_password()` para las cuentas admitidas. En Django 5.2.20, con un hash PBKDF2 guardado con 500 000 iteraciones y un factor vigente de 1 000 000, una contraseña incorrecta ejecuta dos derivaciones incluso al llamar a `check_password()` sin `setter`. `harden_runtime()` ejecuta la segunda. Con la contraseña correcta, `User.check_password()` ejecuta dos derivaciones y guarda el hash actualizado. Contar solo llamadas a `check_password()` en T019 ocultaría ambas derivaciones. Falta definir en el plan cómo verificar las contraseñas con hashes heredados para cumplir FR-004 y SC-002.
+
+Reproducción aislada con la versión fijada en `backend/requirements/base.txt`, sin base de datos. El control con el factor vigente ejecutó una sola derivación. La reproducción tardó 0,84 s, sin contar la instalación, y confirmó los dos casos que contradicen R-07. No se ejecutaron T018–T021 ni las suites del checkpoint.
+
+**Resolución (Claude Code, 17/12/2026).** Las dos derivaciones son la igualación que ya hace Django. Si la contraseña falla, `harden_runtime()` completa las iteraciones hasta el factor vigente; si acierta, re-cifra el hash heredado. La regla pasa a ser «una verificación por intento y, en todo rechazo, una suma de iteraciones igual al factor vigente». Se actualizaron FR-004 y SC-002 de `spec.md`, R-07, el paso 4 del flujo, la estrategia de verificación y los riesgos de `plan.md`, y T019. No cambia el código previsto en T022.
+
+```bash
+UV_CACHE_DIR=/tmp/gpc-us1-django-cache uv pip install --python backend/.venv/bin/python --target /tmp/gpc-us1-django-5.2.20 --no-deps Django==5.2.20
+PYTHONPATH=/tmp/gpc-us1-django-5.2.20 backend/.venv/bin/python - <<'PY'
+from unittest.mock import patch
+
+import django
+from django.conf import settings
+
+settings.configure(INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth"])
+django.setup()
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password, get_hasher
+
+hasher = get_hasher()
+current = hasher.encode("clave-de-prueba", hasher.salt())
+legacy = hasher.encode("clave-de-prueba", hasher.salt(), hasher.iterations // 2)
+for encoded in (current, legacy):
+    with patch.object(hasher, "encode", wraps=hasher.encode) as derivations:
+        assert not check_password("incorrecta", encoded)
+        print(hasher.decode(encoded)["iterations"], "derivaciones en fallo", derivations.call_count)
+
+account = get_user_model()(password=legacy)
+with patch.object(account, "save") as save:
+    with patch.object(hasher, "encode", wraps=hasher.encode) as derivations:
+        assert account.check_password("clave-de-prueba")
+        print("derivaciones en éxito", derivations.call_count, "guardados", save.call_count)
+PY
+```
 
 ### Acceso del Administrador, límites y auditoría (US2, T026 a T034)
 
