@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 from django.core.management import CommandError, call_command
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
@@ -36,6 +36,25 @@ def login(identifier: str, password: str):
 
 
 class TestProvisionUser:
+    def test_generated_email_does_not_retry_an_unrelated_integrity_error(self):
+        existing = User.objects.create(
+            institutional_id="INST-1", username="otra", email="otra@unl.edu.ec",
+        )
+        create_account = User.objects.create
+
+        def insert_with_existing_primary_key(**fields):
+            return create_account(id=existing.pk, **fields)
+
+        with patch.object(User.objects, "create", side_effect=insert_with_existing_primary_key) as insert:
+            with pytest.raises(IntegrityError, match="users_user_pkey"):
+                provision_user(
+                    institutional_id="INST-2", first_name="Ana", last_name="López", roles=["AUTHOR"],
+                )
+
+        assert insert.call_count == 1
+        assert list(User.objects.values_list("pk", flat=True)) == [existing.pk]
+        assert not UserRole.objects.exists()
+
     def test_omitting_email_generates_only_for_a_new_account(self):
         options = {
             "institutional_id": "INST-1", "first_name": "Jostin Xavier",

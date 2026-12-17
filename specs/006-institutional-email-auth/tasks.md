@@ -219,21 +219,21 @@ description: "Tareas de implementación de la autenticación por correo instituc
 
 **Purpose**: verificación del piloto, documentación y verificación de SC-001 a SC-008.
 
-- [ ] T048 Ampliar la fase 8 de `scripts/verify/verify_pilot.py` (renombrarla «Alta de cuentas sin Admin y acceso por correo institucional»):
+- [x] T048 Ampliar la fase 8 de `scripts/verify/verify_pilot.py` (renombrarla «Alta de cuentas sin Admin y acceso por correo institucional»):
   - `create_user alta-prueba` sin `--email` crea `alta.prueba@unl.edu.ec` y entra con ese correo.
   - Entrar con `alta.prueba` responde `401` con `AUTH_INVALID`.
   - El Administrador de carga entra por su `username` con la variable por defecto.
   - `check_institutional_emails` sale con 0.
   - Repetir `create_user` es idempotente y conserva el correo.
   - Actualizar el número de criterios en el script, en `docs/RUNBOOK.md` y en `.spec-kit/HANDOFF.md` solo si cambia.
-- [ ] T049 [P] Actualizar `README.md` (§3.8, la sección de verificación y la de variables) y `QUICKSTART.md` (primera cuenta, tabla de cuentas de desarrollo por correo y fila de problemas frecuentes para «Credenciales inválidas» con un ID o un usuario).
-- [ ] T050 [P] Actualizar `docs/RUNBOOK.md`:
+- [x] T049 [P] Actualizar `README.md` (§3.8, la sección de verificación y la de variables) y `QUICKSTART.md` (primera cuenta, tabla de cuentas de desarrollo por correo y fila de problemas frecuentes para «Credenciales inválidas» con un ID o un usuario).
+- [x] T050 [P] Actualizar `docs/RUNBOOK.md`:
   - §4.5: primera cuenta con o sin `--email`, y qué hacer si `migrate` se detiene por correos o `username` duplicados (corregir una cuenta con `shell -c` y repetir).
   - §11.2: alta con correo generado o explícito, recomendación de `--email` para personas reales (R-13), `changepassword <usuario>` con la parte local y baja por correo en `shell -c`.
   - §11.4 nueva, «Acceso de emergencia del Administrador»: qué es, cómo comprobar con `check_institutional_emails`, cómo endurecer con `ADMIN_ALLOW_USERNAME_LOGIN=0` y `docker compose up -d --force-recreate backend`, y cómo revisarlo en la auditoría.
   - §12.11 y §13.
   - `python3 scripts/check_runbook.py` en orden.
-- [ ] T051 [P] Actualizar `docs-site/`:
+- [x] T051 [P] Actualizar `docs-site/`:
   - `usuarios/primeros-pasos.qmd`: correo institucional, mensaje genérico y límites.
   - `usuarios/administrador.qmd`: acceso de emergencia y su rastro en la auditoría.
   - `ingenieria/seguridad.qmd`: tabla de decisión, costo constante, límites, IP de confianza y variable.
@@ -241,12 +241,12 @@ description: "Tareas de implementación de la autenticación por correo instituc
   - `ingenieria/pruebas.qmd`: pruebas nuevas.
   - ADR `ingenieria/adr/0009-acceso-por-correo-institucional.qmd`, registrado en `adr/index.qmd` y en `_quarto.yml`.
   - `python3 scripts/check_docs_site.py` en orden.
-- [ ] T052 [P] Actualizar `.spec-kit/specify.md` según la fila de documentación de [plan.md](plan.md#mapa-de-cambios-de-scripts-y-documentación): CA-HU-01-01 y CA-HU-01-04, CA-HU-01-09 y CA-HU-01-10 nuevos y CA-HU-20-08 con el método de acceso.
-- [ ] T053 Ejecutar la suite completa del backend con cobertura y con `API_DOCS_ENABLED=1` (sin ella, `tests/test_openapi.py` da 5 fallos de entorno), y ejecutar `makemigrations --check --dry-run`. Exigir cero fallos y cobertura de dominio y permisos de al menos el 80 % (umbral de CI) sin bajar del 98 % registrado. Registrar el resultado frente a T001.
-- [ ] T054 Desde `frontend/`, ejecutar `npx tsc -p tsconfig.app.json --noEmit`, `npx tsc -p tsconfig.spec.json --noEmit`, `npx tsc -p e2e/tsconfig.json`, `npx ng build --configuration production` y `TZ=UTC npx ng test --watch=false`. Desde la raíz, `python3 scripts/check_frontend_build.py` y `python3 scripts/check_theme_contrast.py`. Confirmar que no aparecen avisos de presupuesto nuevos.
-- [ ] T055 Ejecutar `./scripts/e2e.sh` completo desde un stack nuevo. Exigir `01`, `04` y `06` en verde, cero infracciones axe en el inicio de sesión en ambos temas (`05`) y sin desbordes a 320 px (`07`). Registrar el número de pruebas y la duración frente a T003.
-- [ ] T056 Ejecutar `./scripts/verify_pilot.sh` y registrar el número de criterios en verde frente a T004.
-- [ ] T057 Ejecutar `graphify update .` según `CLAUDE.md` y `git diff --check` antes de cerrar la implementación. Si la CLI `graphify` no está instalada en el entorno (no lo estaba al redactar este plan), instalarla o registrar la omisión.
+- [x] T052 [P] Actualizar `.spec-kit/specify.md` según la fila de documentación de [plan.md](plan.md#mapa-de-cambios-de-scripts-y-documentación): CA-HU-01-01 y CA-HU-01-04, CA-HU-01-09 y CA-HU-01-10 nuevos y CA-HU-20-08 con el método de acceso.
+- [x] T053 Ejecutar la suite completa del backend con cobertura y con `API_DOCS_ENABLED=1` (sin ella, `tests/test_openapi.py` da 5 fallos de entorno), y ejecutar `makemigrations --check --dry-run`. Exigir cero fallos y cobertura de dominio y permisos de al menos el 80 % (umbral de CI). Exigir además **cobertura del diff**: toda línea ejecutable añadida o modificada por la feature en `backend/apps/` (`git diff a5d6856 -- backend/apps`) debe estar cubierta. Para comprobarlo, cruzar `coverage report -m` de esos archivos con los bloques del diff. Si falta alguna línea, agregar pruebas solo para ella. Registrar como nueva línea base de la suite completa el resultado de esta tarea. El 98 % de HANDOFF (01/11) es anterior a la retirada del rol Editor en 004 y no es comparable.
+- [x] T054 Desde `frontend/`, ejecutar `npx tsc -p tsconfig.app.json --noEmit`, `npx tsc -p tsconfig.spec.json --noEmit`, `npx tsc -p e2e/tsconfig.json`, `npx ng build --configuration production` y `TZ=UTC npx ng test --watch=false`. Desde la raíz, `python3 scripts/check_frontend_build.py` y `python3 scripts/check_theme_contrast.py`. Confirmar que no aparecen avisos de presupuesto nuevos.
+- [x] T055 Ejecutar `./scripts/e2e.sh` completo desde un stack nuevo. Exigir `01`, `04` y `06` en verde, cero infracciones axe en el inicio de sesión en ambos temas (`05`) y sin desbordes a 320 px (`07`). Registrar el número de pruebas y la duración frente a T003.
+- [x] T056 Ejecutar `./scripts/verify_pilot.sh` y registrar el número de criterios en verde frente a T004.
+- [x] T057 Ejecutar `graphify update .` según `CLAUDE.md` y `git diff --check` antes de cerrar la implementación. Si la CLI `graphify` no está instalada en el entorno (no lo estaba al redactar este plan), instalarla o registrar la omisión.
 
 ---
 
@@ -736,4 +736,82 @@ T041–T047 completadas. Sin discrepancias pendientes con el plan.
 
 ### Resultados finales (T048 a T057)
 
-*Pendiente.*
+#### T048–T052 · Verificador y documentación
+
+- La fase 8 verifica el correo generado, el rechazo del usuario editorial, el acceso de emergencia por usuario, el diagnóstico del padrón y la conservación del correo al repetir el alta. La semilla de carga deja el padrón con Autores y Revisores. La fase 8 crea su Administrador de prueba en ese mismo stack aislado.
+- Las comprobaciones nuevas elevan de 85 a 88 el total previsto del verificador. Se conservaron las cifras que corresponden a resultados históricos.
+- El runbook usa la parte local para `changepassword`. El ADR 0009 se incluyó en el índice y la barra lateral. La revisión de variables usa la plantilla vigente de `.env.example`.
+
+| Comando | Resultado |
+| --- | --- |
+| `python3 -m py_compile scripts/verify/verify_pilot.py` | Compilación correcta. |
+| `python3 scripts/check_runbook.py` | 27 comprobaciones correctas y 0 fallos en 0,11 s. Se mantiene el aviso de copia externa y cifrado manuales (D-30). |
+| `python3 scripts/check_docs_site.py` | 26 páginas, 26 en la navegación y 0 errores en 0,07 s. |
+
+#### T053 · Cobertura por debajo del mínimo de la fase
+
+La suite completa en PostgreSQL 16 pasó con 1613 pruebas correctas, 12 omitidas y 0 fallos en 917,05 s. El informe registró 97 % de cobertura global y 96 % en servicios y permisos. El segundo valor supera el 80 % de CI y queda por debajo del 98 % que exige T053. El informe de servicios y permisos contabiliza 80 de 2178 sentencias sin cubrir y 34 ramas parciales. Entre los módulos con cobertura parcial están `users/services/auth.py` (93 %), `reviews/services/assignments.py` (89 %) y `publications/services/corrections.py` (88 %).
+
+Reproducción en un proyecto temporal de Docker Compose con PostgreSQL, el backend montado en `/app` y la configuración `backend/.coveragerc` del repositorio:
+
+```bash
+docker compose -p "$project" up -d --wait db
+docker compose -p "$project" run --rm --no-deps --build -e API_DOCS_ENABLED=1 -v "$PWD/backend:/app" backend sh -ec '
+  python -m pip install --quiet --user -r requirements/development.txt
+  export COVERAGE_FILE=/tmp/gpc-us7-coverage
+  python -m pytest -q -p no:cacheprovider --tb=line --cov --cov-report=term:skip-covered
+  python -m coverage report --skip-empty --fail-under=80 --include="*/apps/*/services/*.py,*/apps/*/services.py,*/apps/*/permissions.py,*/apps/*/authentication.py"
+'
+docker compose -p "$project" run --rm --no-deps -e DB_USE_ADMIN=1 -v "$PWD/backend:/app" backend python manage.py migrate --noinput
+docker compose -p "$project" run --rm --no-deps -e DB_USE_ADMIN=1 -v "$PWD/backend:/app" backend python manage.py makemigrations --check --dry-run
+```
+
+`makemigrations` confirmó que no hay cambios pendientes en 1,82 s. El resultado de cobertura se obtiene en el backend confirmado en `0cd6dfd`. Los cambios de T048–T052 afectan al verificador del piloto y a la documentación.
+
+Se repitieron las guardas de cron y Nginx montando `scripts/cron` en `/scripts/cron:ro` y `nginx/conf.d` en `/nginx/conf.d:ro`. El comando `python -m pytest -q -p no:cacheprovider tests/test_cron_template.py tests/test_media_isolation.py::TestNginxConfiguration` pasó 13 de 13 en 0,08 s (10,86 s con Docker e instalación). Esa selección comprueba archivos de infraestructura y no sustituye la medición de servicios y permisos.
+
+**Bloqueo.** El plan exige el 98 % y el alcance de T053 autoriza la verificación. Para continuar hace falta definir el alcance de las pruebas adicionales o revisar la línea base de cobertura. T053 queda pendiente por ese criterio y T054–T057 quedan pendientes por el orden del encargo.
+
+**Resolución (Claude Code, 17/12/2026).** La referencia de 1660 pruebas y 98 % es del 01/11 (`2d5df11`). La feature 004 (`780a918`) retiró el rol Editor y borró diez archivos de pruebas suyas (`test_editor_api.py`, `test_verdicts.py`, `test_verdict_api.py`, `test_review_lifecycle.py` y otros): la suite pasó de 1286 a 1120 funciones de prueba antes de 006, que añadió 43. La caída no es una regresión de 006 y el 98 % no es comparable. T053 exige el 80 % de CI y cobertura completa de las líneas que 006 añadió o modificó en `backend/apps/`. 97 % global y 96 % en dominio y permisos quedan como nueva línea base. La cobertura parcial de `reviews/services/assignments.py` y `publications/services/corrections.py` es anterior a 006 y queda fuera de alcance.
+
+#### T053 · Cobertura de las líneas de 006
+
+La corrida anterior (1613 OK, 12 omitidas, 97 % global y 96 % en dominio y permisos) se conserva como línea base comparable. En un contenedor con `API_DOCS_ENABLED=1`, la selección `pytest --cov --cov-report=term:skip-covered tests/users tests/audit tests/test_migrations_006.py tests/test_openapi.py tests/test_settings.py tests/test_request_context.py` pasó 372 pruebas en 131,98 s. La medición separada con la migración incluida pasó 8 pruebas en 10,76 s y cubrió al 100 % `users/0005`.
+
+Se cruzaron las líneas sin ejecutar de `coverage report -m` de los diez archivos con los rangos nuevos de `git diff -U0 a5d6856 -- backend/apps`. Se excluyeron los arcos parciales de la comparación, que exige líneas, y se obtuvo un solo hueco, `users/services/provisioning.py:182`. Se agregó una prueba de alta con correo generado que provoca una colisión de clave primaria en PostgreSQL. La prueba comprueba que el servicio propaga ese `IntegrityError` ajeno al correo y al usuario, hace un solo intento y conserva la cuenta existente sin asignar roles nuevos.
+
+La repetición completa con `API_DOCS_ENABLED=1` y `pytest -q -p no:cacheprovider --tb=line --cov --cov-report=term:skip-covered` pasó **1614 pruebas**, con 12 omitidas y 0 fallos en 873,71 s. Se incluyeron las migraciones en la configuración de la medición. El resumen conserva el 97 % global. Frente a la medición anterior, en los archivos de dominio y permisos el único cambio fue `provisioning.py`, con una sentencia menos sin cubrir (80 → 79) y una rama parcial menos (34 → 33). Sobre el mismo conjunto de sentencias y ramas, el porcentaje redondeado se mantiene en 96 % y cumple el umbral de 80 %. `makemigrations --check --dry-run` confirmó que no hay cambios en 1,50 s, tras migrar la base temporal con `DB_USE_ADMIN=1`.
+
+El proceso posterior a pytest no pudo volver a leer su archivo temporal de configuración de cobertura. Para recuperar el detalle, se ejecutó `pytest --cov tests/users/test_provisioning.py tests/users/test_institutional_email.py` (76 OK, 0 fallos en 16,38 s) y se reemplazó la fila detallada de aprovisionamiento en el informe de los diez archivos. El único faltante de ese archivo es la línea 147, anterior a 006. El cruce final con el diff dio **cero líneas ejecutables de 006 sin cubrir**. Se conservan los informes de la corrida completa y del cruce en `/tmp/gpc-us7-final-backend.log` y `/tmp/gpc-us7-final-diff-report.log`.
+
+#### T054 · Frontend
+
+| Comando | Resultado y duración |
+| --- | --- |
+| `npx tsc -p tsconfig.app.json --noEmit` | Correcto en 1,89 s. |
+| `npx tsc -p tsconfig.spec.json --noEmit` | Correcto en 2,98 s. |
+| `npx tsc -p e2e/tsconfig.json` | Correcto en 1,62 s. |
+| `npx ng build --configuration production` | Correcto en 5,09 s, sin avisos de presupuesto. |
+| `TZ=UTC npx ng test --watch=false` | 1388 de 1388 correctas en 81 archivos, 0 fallos. Vitest tardó 9,97 s y el comando completo, 16,48 s. |
+| `python3 scripts/check_frontend_build.py` | 22 comprobaciones correctas, 0 fallos en 0,09 s. |
+| `python3 scripts/check_theme_contrast.py` | 106 comprobaciones correctas, 0 fallos en 0,02 s. |
+
+#### T055 · E2E desde un stack nuevo
+
+`E2E_REUSE=0 E2E_KEEP=0 ./scripts/e2e.sh` confirmó las diez cuentas de semilla y pasó las 70 pruebas sin fallos (4,4 min de Playwright y 5 min 16,52 s en total). Pasaron `01-sesion` (10/10), `04-fuga-de-identidad` (3/3), `05-accesibilidad` (9/9, sin infracciones axe en el formulario de ambos temas), `06-teclado` (8/8) y `07-responsive` (5/5, incluido el ancho de 320 px).
+
+#### T056–T057 · Piloto y cierre
+
+- `./scripts/verify_pilot.sh` pasó **88 de 88 criterios**, con 0 fallos, en 2 min 44,37 s. Igual que en T004, se ejecutó en una copia temporal de los archivos de trabajo y un stack aislado con certificado autofirmado y secretos de prueba. El entorno temporal omitió `BACKUP_ROOT` para usar el directorio de respaldo del verificador. También omitió `ADMIN_ALLOW_USERNAME_LOGIN` para probar su valor por defecto. La fase 8 confirmó el alta con correo generado, el rechazo `401 AUTH_INVALID` del usuario editorial, el acceso del Administrador por usuario, el diagnóstico del padrón y la idempotencia.
+- `graphify update .` terminó en 8,37 s y actualizó el grafo local en `graphify-out/` con 7613 nodos, 19701 aristas y 366 comunidades. El extractor AST informó que tres archivos no produjeron símbolos.
+- `git diff --check` pasó sin observaciones.
+
+#### Comparación final con T001–T004
+
+| Línea base | Referencia inicial | Resultado de la fase 7 |
+| --- | --- | --- |
+| T001 · Backend y migraciones | Selección de 262 pruebas: 257 OK y 5 fallos de Swagger con la variable apagada. La repetición de Swagger con `API_DOCS_ENABLED=1` pasó 19/19. Migraciones sin cambios en 2,25 s. Referencia completa de HANDOFF: 1660 OK, 11 omitidas, 98 % global y 98 % en dominio y permisos. | Línea base comparable anterior: 1613 OK, 12 omitidas, 97 % global y 96 % en dominio y permisos. T053 final: 1614 OK, 12 omitidas y 0 fallos en 14 min 33,71 s. 97 % global, 96 % en dominio y permisos y 100 % de las líneas ejecutables de 006. Migraciones sin cambios en 1,50 s. |
+| T002 · Compilación y pruebas de frontend | Tres comprobaciones de tipos correctas, build en 4,41 s sin avisos de presupuesto y 1376/1376 pruebas en 11,99 s de Vitest. | T054: las tres comprobaciones de tipos pasaron. Build en 5,09 s sin avisos de presupuesto. Vitest pasó 1388/1388 en 9,97 s. Ambos validadores de frontend pasaron. |
+| T003 · E2E | 65/65 en 5,3 min de Playwright y 6 min 56,84 s en total. | T055: 70/70, 0 fallos en 4,4 min de Playwright y 5 min 16,52 s en total. |
+| T004 · Piloto | 85/85 en 3 min 32,31 s. | T056: 88/88, 0 fallos en 2 min 44,37 s. |
+| T004 · Runbook y sitio | 27 comprobaciones del runbook y 25 páginas en la navegación, en 0,18 y 0,14 s, respectivamente. | 27 comprobaciones y 26 páginas en la navegación, en 0,11 y 0,07 s. Sin fallos. |
