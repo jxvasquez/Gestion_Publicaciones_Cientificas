@@ -191,12 +191,12 @@ description: "Tareas de implementación de la autenticación por correo instituc
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T041 [P] [US4] Crear `backend/tests/users/test_institutional_email.py`:
+- [x] T041 [P] [US4] Crear `backend/tests/users/test_institutional_email.py`:
   - **Normalización y componentes**: cada fila de «Ejemplos del generador» de [spec.md](spec.md#ejemplos-del-generador) sobre base vacía; tildes, `ñ`, diéresis, apóstrofo, guion, mayúsculas y espacios múltiples; partículas al inicio, en medio y al final; «y» y «e»; tres nombres o apellidos.
   - **Colisiones**: las cinco etapas de FR-010 creando las cuentas que ocupan cada variante, incluido `…c2` y `…c3`; con un solo nombre y un solo apellido, `nombre.apellido2`; variante ocupada por un `username` heredado, por el `institutional_id` de otra cuenta o por una cuenta inactiva; mayúsculas en el correo ocupado.
   - **Errores**: campo vacío o sin letras latinas y parte local de más de 64 caracteres lanzan `ProvisioningError` con «--email».
   - **Determinismo**: dos llamadas con la misma base dan el mismo resultado.
-- [ ] T042 [P] [US4] Ampliar `backend/tests/users/test_provisioning.py`:
+- [x] T042 [P] [US4] Ampliar `backend/tests/users/test_provisioning.py`:
   - `provision_user()` sin `email` crea la cuenta con el correo generado y `username` igual a su parte local; en una cuenta existente conserva ambos.
   - Una alta simultánea simulada, en la que otra cuenta toma la variante entre la comprobación y el `INSERT` (parchear `_is_taken` para que la primera vez diga libre), reintenta y obtiene la siguiente sin duplicar. Tras tres intentos fallidos informa el error.
   - `create_user` sin `--email` imprime «inicia sesión con <correo>»; con un correo distinto en una cuenta existente imprime «Correo actualizado».
@@ -205,11 +205,11 @@ description: "Tareas de implementación de la autenticación por correo instituc
 
 ### Implementation for User Story 4
 
-- [ ] T043 [US4] Implementar en `backend/apps/users/services/provisioning.py` `NAME_PARTICLES`, `NAME_CONJUNCTIONS`, `_name_components()`, `_email_candidates()`, `_is_taken()` y `generate_institutional_email()` según FR-008 a FR-012 y la tabla «Generador y alta» de [plan.md](plan.md#generador-y-alta).
-- [ ] T044 [US4] Hacer opcional `email` en `provision_user()` con la generación y los reintentos con punto de guardado de los pasos 3 y 4 de [plan.md](plan.md#generador-y-alta).
-- [ ] T045 [US4] Hacer opcional `--email` en `backend/apps/users/management/commands/create_user.py`, con su ayuda y la salida nueva.
-- [ ] T046 [US4] Crear `backend/apps/users/management/commands/check_institutional_emails.py` según FR-016.
-- [ ] T047 [US4] Agregar a `scripts/e2e/seed_e2e.py` la comprobación contra `generate_institutional_email()` antes de crear cada cuenta nueva, con un error que nombre a la persona si no coincide.
+- [x] T043 [US4] Implementar en `backend/apps/users/services/provisioning.py` `NAME_PARTICLES`, `NAME_CONJUNCTIONS`, `_name_components()`, `_email_candidates()`, `_is_taken()` y `generate_institutional_email()` según FR-008 a FR-012 y la tabla «Generador y alta» de [plan.md](plan.md#generador-y-alta).
+- [x] T044 [US4] Hacer opcional `email` en `provision_user()` con la generación y los reintentos con punto de guardado de los pasos 3 y 4 de [plan.md](plan.md#generador-y-alta).
+- [x] T045 [US4] Hacer opcional `--email` en `backend/apps/users/management/commands/create_user.py`, con su ayuda y la salida nueva.
+- [x] T046 [US4] Crear `backend/apps/users/management/commands/check_institutional_emails.py` según FR-016.
+- [x] T047 [US4] Agregar a `scripts/e2e/seed_e2e.py` la comprobación contra `generate_institutional_email()` antes de crear cada cuenta nueva, con un error que nombre a la persona si no coincide.
 
 **Checkpoint**: alta sin `--email` con correos únicos y predecibles, cuentas heredadas detectables y semillas coherentes con el generador.
 
@@ -687,7 +687,52 @@ El checkpoint no detectó fugas según FR-019. La fase concluyó con cambios en 
 
 ### Generador y alta (US4, T041 a T047)
 
-*Pendiente.*
+#### T041–T042 · Pruebas antes de implementar T043
+
+Se ejecutaron ambos archivos en un proyecto aislado de Docker Compose con PostgreSQL 16, `API_DOCS_ENABLED=1` y `backend/` montado en `/app`.
+
+```bash
+python -m pytest -q -p no:cacheprovider --tb=line tests/users/test_institutional_email.py tests/users/test_provisioning.py
+```
+
+La primera corrida dio 28 OK y 47 fallos en 12,56 s. Una prueba enviaba dos roles a la vez por la opción repetible de `call_command` y fallaba al preparar los datos. Se asignaron en dos llamadas. La repetición antes de T043 dio 28 OK y 47 fallos de 75 pruebas en 12,58 s de pytest.
+
+| Tarea | Fallos | Motivo |
+| --- | ---: | --- |
+| T041 | 37 | Faltaba `generate_institutional_email()`. Se ejecutaron los cinco ejemplos con sus variantes, los casos de normalización, las reservas y los límites. |
+| T042 | 10 | Cinco casos de alta y concurrencia exigían todavía `email`. El comando exigía `--email` y omitía el cambio de correo. Faltaba `check_institutional_emails` en dos casos y la comparación de `DEV_USERS` carecía del generador. |
+
+La corrección del correo heredado al repetir `seed_dev_users` y el rechazo de la colisión simultánea con correo explícito ya pasaban con la fase 2.
+
+#### T043–T047 · Decisiones de implementación
+
+- El generador elimina variantes repetidas conservando el orden, añade los sufijos a la más específica y comprueba los 64 caracteres incluido el sufijo. Cada reserva pasa por `_is_taken()` y la comprobación de FR-023 de la fase 2.
+- Sin correo explícito se conservan ambos identificadores de una cuenta existente. Para una nueva, FR-013 permite un intento inicial y hasta tres regeneraciones, cada escritura con su propio punto de guardado. Se reconocen las restricciones de correo y usuario en minúsculas y la unicidad exacta de `username` que Django ya impone. Los demás errores de integridad se propagan.
+- La simulación oculta la reserva en la primera lectura de `_is_taken()` y deja que PostgreSQL rechace el `INSERT`. Al agotar los reintentos se comprueba que no quedaron cuentas ni roles adicionales. Con correo explícito solo hay un intento.
+- `create_user` muestra el correo de acceso y el anterior cuando cambia. `check_institutional_emails` agrupa los roles activos de cada cuenta activa en una consulta ordenada por ID. Las pruebas inspeccionan las consultas en ambos resultados del comando y solo admiten `SELECT`.
+- La semilla E2E compara el correo declarado con el generado antes de crear cada persona nueva. Al reutilizar cuentas se mantiene el correo explícito de la semilla.
+
+#### Checkpoint de US4
+
+Se usaron proyectos temporales de Docker Compose con PostgreSQL 16 y el código montado. Cada proyecto arrancó con `docker compose -p "$project" up -d --wait db`. La comprobación final de migraciones se hizo en una base nueva después de aplicar las migraciones.
+
+```bash
+docker compose -p "$project" run --rm --no-deps --build -e API_DOCS_ENABLED=1 -v "$PWD/backend:/app" backend sh -ec '
+  python -m pip install --quiet --user -r requirements/development.txt
+  python -m pytest -q -p no:cacheprovider --tb=line tests/users
+'
+docker compose -p "$project" run --rm --no-deps --build -e DB_USE_ADMIN=1 -v "$PWD/backend:/app" backend python manage.py migrate --noinput
+docker compose -p "$project" run --rm --no-deps -e DB_USE_ADMIN=1 -v "$PWD/backend:/app" backend python manage.py makemigrations --check --dry-run
+```
+
+| Comando | Resultado |
+| --- | --- |
+| `pytest` sobre `tests/users` con `API_DOCS_ENABLED=1` | 244 de 244 OK en 85,08 s, 0 fallos y 2 avisos de obsolescencia de `factory_boy` en `test_areas_api.py`. |
+| `python manage.py makemigrations --check --dry-run` | La primera ejecución indicó que no había cambios en 1,57 s, con un aviso al consultar el historial con el rol de aplicación en la base temporal. Con `DB_USE_ADMIN=1` y la base migrada, sin cambios pendientes ni avisos en 1,56 s. |
+| `./scripts/e2e.sh` completo desde un stack nuevo | La semilla confirmó `SEED_OK people=10`. Pasaron 70 de 70 pruebas, 0 fallos en 4,2 min de Playwright y 5 min 7,83 s en total. |
+| `git diff --check` | Sin errores de formato. |
+
+T041–T047 completadas. Sin discrepancias pendientes con el plan.
 
 ### Resultados finales (T048 a T057)
 

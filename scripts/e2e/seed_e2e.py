@@ -22,8 +22,8 @@ import os
 
 from django.core.management import call_command
 
-from apps.users.models import AcademicArea, ReviewerProfile
-from apps.users.services.provisioning import provision_user
+from apps.users.models import AcademicArea, ReviewerProfile, User
+from apps.users.services.provisioning import generate_institutional_email, provision_user
 
 PASSWORD = os.environ["E2E_PASSWORD"]
 call_command("seed_roles", verbosity=0)
@@ -48,6 +48,12 @@ PEOPLE = [
 ]
 
 for identifier, first_name, last_name, email, roles, area in PEOPLE:
+    if not User.objects.filter(institutional_id=identifier).exists():
+        generated = generate_institutional_email(first_name, last_name)
+        if generated != email:
+            raise ValueError(
+                f"Correo de {first_name} {last_name}: la semilla declara {email} y se generó {generated}."
+            )
     user = provision_user(
         institutional_id=identifier,
         first_name=first_name,
