@@ -91,18 +91,18 @@ description: "Tareas de implementación de la autenticación por correo instituc
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T018 [P] [US1] Reescribir `test_identifier_accepts_institutional_id_username_and_email` de `backend/tests/users/test_auth.py` como una prueba parametrizada sobre las filas de la «Tabla de decisión» de [spec.md](spec.md#tabla-de-decisión-del-inicio-de-sesión) que no dependen de la variable, para `AUTHOR`, `REVIEWER` y `AUTHOR`–`REVIEWER`:
+- [x] T018 [P] [US1] Reescribir `test_identifier_accepts_institutional_id_username_and_email` de `backend/tests/users/test_auth.py` como una prueba parametrizada sobre las filas de la «Tabla de decisión» de [spec.md](spec.md#tabla-de-decisión-del-inicio-de-sesión) que no dependen de la variable, para `AUTHOR`, `REVIEWER` y `AUTHOR`–`REVIEWER`:
   - El correo en mayúsculas o con espacios da `200`.
   - `username`, ID institucional, correo de otro dominio y los identificadores anómalos de los casos límite dan `401`.
   - Cada `401` es igual, en estado, cuerpo sin `meta.request_id` y cabeceras sin `X-Request-ID`, al de una contraseña errónea, deja un `LoginAttempt` fallido y un evento `LOGIN` `FAILURE`.
-- [ ] T019 [P] [US1] Agregar a `backend/tests/users/test_auth.py` la prueba de costo de SC-002. En cada fila de la tabla, envolver con `unittest.mock.patch(..., wraps=...)` `User.check_password` y `_burn_password_hash` y exigir exactamente una verificación por intento. Envolver `PBKDF2PasswordHasher.encode`, sumar su argumento `iterations` y exigir en todo intento rechazado una suma igual al factor vigente (`PBKDF2PasswordHasher.iterations`). Repetir las filas con contraseña errónea sobre una cuenta con hash heredado de la mitad de iteraciones (`make_password(..., hasher=<subclase con menos iteraciones>)`): la suma debe ser también el factor vigente y el hash no debe cambiar. Con contraseña correcta y hash heredado, el acceso funciona y el hash queda re-cifrado al factor vigente. Una cuenta inactiva con hash heredado y contraseña correcta, y una cuenta con contraseña no usable (`set_unusable_password()`), responden el `401` genérico con una sola llamada a `_burn_password_hash`, ninguna a `User.check_password`, suma igual al factor vigente y el hash sin cambiar. Con `CaptureQueriesContext`, exigir exactamente una consulta `SELECT` sobre `users_user` antes de validar la contraseña.
-- [ ] T020 [P] [US1] Actualizar `frontend/src/app/features/auth/login/login.component.spec.ts`:
+- [x] T019 [P] [US1] Agregar a `backend/tests/users/test_auth.py` la prueba de costo de SC-002. En cada fila de la tabla, envolver con `unittest.mock.patch(..., wraps=...)` `User.check_password` y `_burn_password_hash` y exigir exactamente una verificación por intento. Envolver `PBKDF2PasswordHasher.encode`, sumar su argumento `iterations` y exigir en todo intento rechazado una suma igual al factor vigente (`PBKDF2PasswordHasher.iterations`). Repetir las filas con contraseña errónea sobre una cuenta con hash heredado de la mitad de iteraciones (`make_password(..., hasher=<subclase con menos iteraciones>)`): la suma debe ser también el factor vigente y el hash no debe cambiar. Con contraseña correcta y hash heredado, el acceso funciona y el hash queda re-cifrado al factor vigente. Una cuenta inactiva con hash heredado y contraseña correcta, y una cuenta con contraseña no usable (`set_unusable_password()`), responden el `401` genérico con una sola llamada a `_burn_password_hash`, ninguna a `User.check_password`, suma igual al factor vigente y el hash sin cambiar. Con `CaptureQueriesContext`, exigir exactamente una consulta `SELECT` sobre `users_user` antes de validar la contraseña.
+- [x] T020 [P] [US1] Actualizar `frontend/src/app/features/auth/login/login.component.spec.ts`:
   - El campo se rotula «Correo institucional», tiene `type="text"`, `inputmode="email"`, `autocomplete="username"`, `autocapitalize="none"` y `spellcheck="false"`, y su `aria-describedby` incluye `identifier-hint` con «nombre.apellido@unl.edu.ec».
   - Vacío muestra «Escriba su correo institucional.».
   - `ana@gmail.com` muestra «Use su correo institucional (@unl.edu.ec).» y no llama a `AuthService.login`.
   - `ANA.LOPEZ@UNL.EDU.EC` y `adriana.paredes` se envían recortados.
   - El mensaje genérico del servidor no cambia.
-- [ ] T021 [P] [US1] Ampliar `frontend/e2e/01-sesion.e2e.ts`:
+- [x] T021 [P] [US1] Ampliar `frontend/e2e/01-sesion.e2e.ts`:
   - El campo «Correo institucional» tiene `inputmode="email"`.
   - Un correo de otro dominio muestra el error de dominio sin ninguna petición a `/api/v1/auth/login/` (`page.on('request')`).
   - El Autor con su `username` (la parte local de `ACCOUNTS.author.email`) ve el mismo mensaje que con una contraseña errónea.
@@ -110,10 +110,10 @@ description: "Tareas de implementación de la autenticación por correo instituc
 
 ### Implementation for User Story 1
 
-- [ ] T022 [US1] Reescribir `authenticate_by_identifier()` en `backend/apps/users/services/auth.py` según los pasos 1, 3 y 4 del «Flujo del inicio de sesión» de [plan.md](plan.md#flujo-del-inicio-de-sesión). Agregar `login_method_of()`, la rama de correo con `is_institutional_email()`, la rama de `username` con el rol `ADMIN` activo en la misma consulta, la admisión previa (`is_active` y `has_usable_password()` antes de verificar) y `_burn_password_hash()` para toda cuenta no admitida. Quitar `institutional_id` de la búsqueda. Actualizar los docstrings del módulo y de `normalize_identifier()`.
-- [ ] T023 [US1] Actualizar el `help_text` de `identifier` en `backend/apps/users/serializers.py` y la descripción de `LoginView` en `backend/apps/users/views.py` según «Contrato de la API» de [plan.md](plan.md#contrato-de-la-api). Regenerar `docs-site/api/openapi.yaml` con `./scripts/build_docs_api.sh` y comprobar que `tests/test_openapi.py` sigue pasando.
-- [ ] T024 [US1] Modificar `frontend/src/app/features/auth/login/login.component.html`, `.ts` y `.scss` según FR-017 y el mapa de cambios del frontend: rótulo, atributos, ayuda, validador `institutionalDomain` y mensajes por error. Comprobar en ambos temas que la ayuda usa `--gpc-text-muted` y el error los tokens vigentes.
-- [ ] T025 [US1] Cambiar la etiqueta a «Correo institucional» en `frontend/e2e/support/ui.ts`, `01-sesion.e2e.ts` y `06-teclado.e2e.ts`, y la cuenta inexistente de `01-sesion` a `no-existe-e2e@unl.edu.ec`.
+- [x] T022 [US1] Reescribir `authenticate_by_identifier()` en `backend/apps/users/services/auth.py` según los pasos 1, 3 y 4 del «Flujo del inicio de sesión» de [plan.md](plan.md#flujo-del-inicio-de-sesión). Agregar `login_method_of()`, la rama de correo con `is_institutional_email()`, la rama de `username` con el rol `ADMIN` activo en la misma consulta, la admisión previa (`is_active` y `has_usable_password()` antes de verificar) y `_burn_password_hash()` para toda cuenta no admitida. Quitar `institutional_id` de la búsqueda. Actualizar los docstrings del módulo y de `normalize_identifier()`.
+- [x] T023 [US1] Actualizar el `help_text` de `identifier` en `backend/apps/users/serializers.py` y la descripción de `LoginView` en `backend/apps/users/views.py` según «Contrato de la API» de [plan.md](plan.md#contrato-de-la-api). Regenerar `docs-site/api/openapi.yaml` con `./scripts/build_docs_api.sh` y comprobar que `tests/test_openapi.py` sigue pasando.
+- [x] T024 [US1] Modificar `frontend/src/app/features/auth/login/login.component.html`, `.ts` y `.scss` según FR-017 y el mapa de cambios del frontend: rótulo, atributos, ayuda, validador `institutionalDomain` y mensajes por error. Comprobar en ambos temas que la ayuda usa `--gpc-text-muted` y el error los tokens vigentes.
+- [x] T025 [US1] Cambiar la etiqueta a «Correo institucional» en `frontend/e2e/support/ui.ts`, `01-sesion.e2e.ts` y `06-teclado.e2e.ts`, y la cuenta inexistente de `01-sesion` a `no-existe-e2e@unl.edu.ec`.
 
 **Checkpoint**: T018 a T021 pasan. Los roles editoriales solo entran por correo, sin diferencias observables entre fallos. El `ADMIN` conserva el acceso por `username`. US1 se verifica sola.
 
@@ -553,6 +553,41 @@ PY
 
 
 **Resolución (Claude Code, 17/12/2026).** La admisión se decide antes de verificar la contraseña: la cuenta existe, está activa, tiene una contraseña usable y la rama la acepta. Toda cuenta no admitida recibe el hash fantasma, aunque la contraseña sea correcta, y no se modifica. Cubre también las contraseñas no usables, que `check_password()` rechazaba sin derivar. Se actualizaron FR-004 de `spec.md`, R-07 y el paso 4 de `plan.md`, T019 y T022. Si aparece otro caso de costo que esta regla ya cubre, se aplica sin detener la fase.
+
+#### Pruebas antes de la implementación
+
+| Tarea | Comando | Resultado |
+| --- | --- | --- |
+| T018–T019 | En Docker Compose, con el código montado y `API_DOCS_ENABLED=1`: `python -m pytest -q -p no:cacheprovider --tb=line tests/users/test_auth.py -k 'editorial_login_decision or login_cost'` | 34 OK, 29 fallos, 16 descartadas. pytest tardó 17,42 s y el comando completo con Docker 31,01 s. T018: 15 fallos por `200` con `username` editorial, ID institucional y correos de otros dominios registrados. T019: 14 fallos por esas mismas admisiones, ausencia de `_burn_password_hash` para identificadores sin cuenta admitida, y verificación real de cuentas inactivas o sin contraseña usable. La cuenta inactiva con hash heredado sumó 1 500 000 iteraciones. |
+| T020 | En `frontend/`, `TZ=UTC npx ng test --watch=false --include src/app/features/auth/login/login.component.spec.ts` | 8 OK y 3 fallos en 1,59 s de Vitest y 5,20 s en total. Persistían el rótulo y el mensaje de campo vacío anteriores, y el correo externo llamaba a `AuthService.login`. |
+| T021 | `./scripts/e2e.sh 01-sesion.e2e.ts` | 5 OK y 4 fallos. En ambos temas faltaban el rótulo «Correo institucional» y el error de dominio al salir del campo. Playwright informó 1,2 min y el comando completo tardó 2 min 17,27 s. |
+
+#### Implementación y checkpoint
+
+- La búsqueda por correo ejecuta la consulta incluso cuando el dominio es inválido. La de `username` verifica en esa consulta tanto la asignación como el rol `ADMIN` activos. Se retiró `institutional_id` de la búsqueda y las escrituras de los dos identificadores siguen regidas por FR-023.
+- El rechazo de una cuenta inactiva o sin contraseña usable pasa por el hash fantasma. T019 instrumenta las iteraciones dentro de PBKDF2 y comprueba que el hash heredado se actualiza después de un acceso válido. Los intentos continúan sujetos al límite vigente de cinco fallos por identificador en quince minutos.
+- El formulario compara el sufijo de correo sin distinguir mayúsculas y envía el valor recortado. La ayuda usa `--gpc-text-muted` y el error usa `--gpc-danger-800`.
+- `openapi.yaml` se generó mediante el script del repositorio. Es un artefacto local excluido por `.gitignore` que el CI también genera.
+
+```bash
+docker compose run --rm --no-deps -e API_DOCS_ENABLED=1 -v "$PWD/backend:/app" backend sh -ec '
+  python -m pip install --quiet --user -r requirements/development.txt
+  python -m pytest -q -p no:cacheprovider --tb=line tests/users tests/audit tests/test_openapi.py
+'
+```
+
+| Comprobación | Resultado |
+| --- | --- |
+| `pytest` en Docker Compose, con el comando anterior | 263 OK y 0 fallos en 102,36 s. El comando completo tardó 1 min 51,66 s. pytest informó 10 avisos de obsolescencia de `factory_boy`. |
+| `PYTHONPATH=/tmp/gpc-us1-django-5.2.20 PYTHON="$PWD/backend/.venv/bin/python" ./scripts/build_docs_api.sh` | Schema generado y validado sin avisos en 0,92 s. |
+| En `frontend/`, `TZ=UTC npx ng test --watch=false` | 1 380 OK en 81 archivos, 0 fallos. Vitest tardó 10,23 s y el comando completo 18,79 s. |
+| En `frontend/`, `npx tsc -p tsconfig.app.json --noEmit` | Correcto en 2,24 s. |
+| En `frontend/`, `npx tsc -p tsconfig.spec.json --noEmit` | Correcto en 3,92 s. |
+| En `frontend/`, `npx tsc -p e2e/tsconfig.json` | Correcto en 2,22 s. |
+| `./scripts/e2e.sh`, primera ejecución con la implementación | 68 OK y 1 fallo en 4,3 min de Playwright y 5 min 18,11 s en total. La prueba del mensaje genérico leyó la alerta vacía durante la solicitud. Se corrigió la espera: cada intento comprueba su propia respuesta `401` y espera el texto mediante `toHaveText`. No hubo cambios en la aplicación para resolver este fallo del test. |
+| En `frontend/`, `npx tsc -p e2e/tsconfig.json` tras corregir la espera | Correcto en 1,95 s. |
+| `./scripts/e2e.sh`, ejecución final desde un stack nuevo | 69 OK y 0 fallos. Sesión 9/9, accesibilidad 9/9 y teclado 8/8. La ayuda y el error superaron el contraste de 4,5:1 en ambos temas. Playwright informó 4,4 min y el comando completo tardó 5 min 16,26 s. |
+
 ### Acceso del Administrador, límites y auditoría (US2, T026 a T034)
 
 *Pendiente.*

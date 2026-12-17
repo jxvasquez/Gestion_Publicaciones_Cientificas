@@ -1,25 +1,12 @@
-"""Institutional authentication and session service (plan sections 2.2 and 6.1).
+"""Servicio de acceso institucional y sesiones.
 
-Responsibilities:
+Admite correo institucional y reserva el acceso por usuario al Administrador.
+Cada validación hace una consulta de cuenta y una verificación de contraseña.
+Los fallos de credenciales comparten ``AUTH_INVALID`` y el mensaje genérico.
 
-* Validate institutional credentials without ever revealing whether the
-  account does not exist, is inactive or the password was wrong: all
-  failures answer with :data:`GENERIC_AUTH_MESSAGE` and ``AUTH_INVALID``.
-* Issue access + refresh pairs signed with SimpleJWT and register every
-  refresh token in ``users_refresh_token``. The library only signs; the
-  domain decides validity: single-use rotation, logout revocation and the
-  institutional idle window live in the table.
-* Re-read the active roles from PostgreSQL on every session operation. The
-  ``roles`` claim embedded in the token is a hint for the interface, never
-  an authorization source (plan section 2.9).
-* Rate limit the login (TSK-20, plan section 6.1): after five failed
-  attempts for an identifier in fifteen minutes the sixth attempt answers
-  ``429`` with ``Retry-After`` — checked before credential validation, so
-  the lock never reveals whether the account exists. The block expires by
-  itself when the failures age out of the window.
-* Audit every login flow event — success, failure and block — with the
-  attempted identifier, IP and result, never the password. If the audit
-  trail cannot be written the login fails closed with ``503``.
+Emite y rota los tokens de sesión, relee los roles activos de PostgreSQL y
+comprueba el bloqueo temporal antes de validar credenciales. Audita el intento,
+la IP y el resultado. Si la auditoría falla, cancela la operación con ``503``.
 """
 
 from __future__ import annotations
@@ -28,8 +15,8 @@ from collections import namedtuple
 from datetime import datetime, timedelta, timezone as datetime_timezone
 
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -37,16 +24,21 @@ from apps.audit.models import AuditLog
 from apps.audit.services import AuditService, AuditUnavailable
 from apps.users.models import (
     RevocationReason,
+    Role,
     User,
     UserRole,
     LoginAttempt,
     RefreshToken as RefreshTokenRecord,
 )
+from apps.users.services.provisioning import is_institutional_email
 from config.exceptions import DomainError, ErrorCode
 
 #: Respuesta única ante credenciales inválidas, cuenta inexistente o cuenta
 #: deshabilitada (plan §6.1). Nunca se revela la causa exacta.
 GENERIC_AUTH_MESSAGE = "Credenciales institucionales inválidas."
+
+LOGIN_METHOD_EMAIL = "institutional_email"
+LOGIN_METHOD_USERNAME = "username_breakglass"
 
 #: Respuesta del bloqueo por intentos excedidos (plan §6.1, TSK-20).
 LOCKED_MESSAGE = "Demasiados intentos fallidos. Intente de nuevo en unos minutos."
@@ -100,29 +92,34 @@ def active_role_codes(user: User) -> list[str]:
     )
 
 
-def authenticate_by_identifier(identifier: str, password: str) -> User | None:
-    """Validate institutional credentials without revealing the reason.
+def login_method_of(identifier: str) -> str:
+    """Clasifica el identificador por la presencia de una arroba."""
+    return LOGIN_METHOD_EMAIL if "@" in identifier else LOGIN_METHOD_USERNAME
 
-    The identifier can be the institutional id, the username or the email
-    (case-insensitive). A wrong password, an unknown account and a
-    disabled account all return ``None`` so the endpoint answers with the
-    same generic message.
-    """
-    user = (
-        User.objects.filter(
-            Q(institutional_id__iexact=identifier)
-            | Q(username__iexact=identifier)
-            | Q(email__iexact=identifier)
-        ).first()
-    )
-    if user is None:
-        # Hash fantasma: una cuenta inexistente cuesta el mismo tiempo que
-        # una conocida y no permite enumerar cuentas por temporización.
-        User().set_password(password)
+
+def _burn_password_hash(password: str) -> None:
+    """Iguala el costo de los rechazos de credenciales sin modificar la cuenta."""
+    make_password(password)
+
+
+def authenticate_by_identifier(identifier: str, password: str) -> User | None:
+    """Verifica las credenciales del identificador ya normalizado."""
+    if login_method_of(identifier) == LOGIN_METHOD_EMAIL:
+        user = User.objects.filter(email__iexact=identifier).first()
+        method_allowed = is_institutional_email(identifier)
+    else:
+        user = User.objects.filter(
+            username__iexact=identifier,
+            role_assignments__is_active=True,
+            role_assignments__role__code=Role.Code.ADMIN,
+            role_assignments__role__is_active=True,
+        ).distinct().first()
+        method_allowed = True
+
+    if not method_allowed or user is None or not user.is_active or not user.has_usable_password():
+        _burn_password_hash(password)
         return None
-    if not user.check_password(password) or not user.is_active:
-        return None
-    return user
+    return user if user.check_password(password) else None
 
 
 # ---------------------------------------------------------------------------
@@ -131,11 +128,7 @@ def authenticate_by_identifier(identifier: str, password: str) -> User | None:
 
 
 def normalize_identifier(identifier: str) -> str:
-    """Canonical rate-limit key: trimmed and lower cased.
-
-    The institutional id, the username and the email are matched case
-    insensitively, so their failures must count towards the same lock.
-    """
+    """Normaliza el correo o usuario para la búsqueda y el límite de intentos."""
     return identifier.strip().lower()
 
 

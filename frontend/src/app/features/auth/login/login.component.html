@@ -5,20 +5,30 @@
 
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="login__field">
-        @let identifierInvalid =
-          form.controls.identifier.invalid && form.controls.identifier.touched;
-        <label for="identifier">Identificador institucional</label>
+        @let identifier = form.controls.identifier;
+        @let identifierInvalid = identifier.invalid && identifier.touched;
+        <label for="identifier">Correo institucional</label>
         <input
           id="identifier"
           type="text"
+          inputmode="email"
           formControlName="identifier"
           autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
           [attr.aria-invalid]="identifierInvalid"
-          [attr.aria-describedby]="identifierInvalid ? 'identifier-error' : null"
+          [attr.aria-describedby]="
+            identifierInvalid ? 'identifier-hint identifier-error' : 'identifier-hint'
+          "
         />
+        <p id="identifier-hint" class="login__field-hint">nombre.apellido@unl.edu.ec</p>
         @if (identifierInvalid) {
           <p id="identifier-error" class="login__error" role="alert">
-            Escriba su identificador institucional.
+            {{
+              identifier.hasError('required')
+                ? 'Escriba su correo institucional.'
+                : 'Use su correo institucional (@unl.edu.ec).'
+            }}
           </p>
         }
       </div>

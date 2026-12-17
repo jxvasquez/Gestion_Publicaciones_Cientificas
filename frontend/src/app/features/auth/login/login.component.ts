@@ -1,5 +1,11 @@
 import { Component, inject, signal } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../core/auth/auth.service';
@@ -8,7 +14,7 @@ import { ApiError } from '../../../core/models/api-error.model';
 /**
  * Pantalla pública de acceso institucional (plan sección 3.5).
  *
- * * Credenciales institucionales (id, usuario o correo + contraseña).
+ * * Correo institucional y contraseña. El Administrador también puede usar su usuario.
  * * Todo fallo muestra el mensaje genérico del envelope del backend
  *   ("Credenciales institucionales inválidas.", bloqueo temporal…):
  *   nunca revela si la cuenta existe ni por qué falló.
@@ -34,7 +40,7 @@ export class LoginComponent {
   readonly submitting = signal(false);
 
   readonly form = this.formBuilder.group({
-    identifier: ['', [Validators.required]],
+    identifier: ['', [Validators.required, institutionalDomain]],
     password: ['', [Validators.required]],
   });
 
@@ -70,6 +76,14 @@ export class LoginComponent {
     const isSafeInternal = raw.startsWith('/') && !raw.startsWith('//');
     return isSafeInternal ? raw : '/app/dashboard';
   }
+}
+
+function institutionalDomain(control: AbstractControl<string>): ValidationErrors | null {
+  const identifier = control.value.trim().toLowerCase();
+  if (identifier.includes('@') && !identifier.endsWith('@unl.edu.ec')) {
+    return { institutionalDomain: true };
+  }
+  return null;
 }
 
 /**

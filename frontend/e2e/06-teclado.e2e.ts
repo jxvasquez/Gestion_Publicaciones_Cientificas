@@ -31,7 +31,7 @@ test('control: el verificador detecta un control sin indicador de foco (no pasa 
 test('inicio de sesión completo solo con el teclado', async ({ page }) => {
   await page.goto('/login');
   // El primer Tab puede caer en el enlace «Saltar al contenido»: el campo llega enseguida.
-  const identifier = page.getByLabel('Identificador institucional');
+  const identifier = page.getByLabel('Correo institucional');
   for (
     let i = 0;
     i < 4 && !(await identifier.evaluate((el) => el === document.activeElement));

@@ -16,15 +16,23 @@ from __future__ import annotations
 import base64
 import json
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.conf import settings
+from django.contrib.auth.hashers import PBKDF2PasswordHasher, make_password
 from django.core.management import call_command
+from django.db import connection
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.audit.models import AuditLog
+from apps.users.models import LoginAttempt
 from apps.users.models import RefreshToken as RefreshTokenRecord
 from apps.users.models import RevocationReason, Role, User, UserRole
+from apps.users.services import auth
 from apps.users.services.auth import GENERIC_AUTH_MESSAGE
 
 pytestmark = pytest.mark.django_db
@@ -34,7 +42,23 @@ REFRESH_URL = "/api/v1/auth/refresh/"
 LOGOUT_URL = "/api/v1/auth/logout/"
 ME_URL = "/api/v1/auth/me/"
 PASSWORD = "institucional-123"
+WRONG_PASSWORD = "contrasena-equivocada"
 COOKIE = settings.REFRESH_COOKIE_NAME
+FOREIGN_EMAILS = ("a.lopez@gmail.com", "a.lopez@dev.unl.edu.ec", "a.lopez@unl.edu.ec.com")
+DECISION_CASES = (
+    pytest.param("A.LOPEZ@UNL.EDU.EC", PASSWORD, 200, id="correo-mayusculas"),
+    pytest.param("  a.lopez@unl.edu.ec  ", PASSWORD, 200, id="correo-con-espacios"),
+    pytest.param("a.lopez@unl.edu.ec", WRONG_PASSWORD, 401, id="contrasena-incorrecta"),
+    pytest.param("a.lopez", PASSWORD, 401, id="usuario-editorial"),
+    pytest.param("INST-1001", PASSWORD, 401, id="id-institucional"),
+    pytest.param("no.existe@unl.edu.ec", PASSWORD, 401, id="correo-inexistente"),
+    pytest.param("no.existe", PASSWORD, 401, id="usuario-inexistente"),
+    *(pytest.param(email, PASSWORD, 401, id=email) for email in FOREIGN_EMAILS),
+    pytest.param("@", PASSWORD, 401, id="solo-arroba"),
+    pytest.param("@unl.edu.ec", PASSWORD, 401, id="sin-parte-local"),
+    pytest.param("ana@", PASSWORD, 401, id="sin-dominio"),
+    pytest.param("ana@@unl.edu.ec", PASSWORD, 401, id="dos-arrobas"),
+)
 
 
 def make_user(**overrides):
@@ -58,12 +82,16 @@ def assign_roles(user: User, *codes: str) -> User:
     return user
 
 
+def login_attempt(client, identifier: str, password: str = PASSWORD):
+    return client.post(
+        LOGIN_URL, {"identifier": identifier, "password": password}, format="json"
+    )
+
+
 def login_client(identifier: str, password: str = PASSWORD):
     """Log in through the real endpoint and return the authenticated client."""
     client = APIClient()
-    response = client.post(
-        LOGIN_URL, {"identifier": identifier, "password": password}, format="json"
-    )
+    response = login_attempt(client, identifier, password)
     assert response.status_code == 200
     return client, response
 
@@ -73,6 +101,50 @@ def decode_payload(token: str) -> dict:
     segment = token.split(".")[1]
     padded = segment + "=" * (-len(segment) % 4)
     return json.loads(base64.urlsafe_b64decode(padded))
+
+
+class LegacyPBKDF2PasswordHasher(PBKDF2PasswordHasher):
+    iterations = PBKDF2PasswordHasher.iterations // 2
+
+
+def measure_login(user, identifier, password, expected_status, *, real_check):
+    encode = PBKDF2PasswordHasher.encode
+    check_password = User.check_password
+    burn_hash = getattr(auth, "_burn_password_hash", make_password)
+    costs = []
+    queries_before_hash = []
+
+    def account_selects(queries):
+        return [
+            query for query in queries
+            if query["sql"].startswith("SELECT ") and 'FROM "users_user"' in query["sql"]
+        ]
+
+    def record_encode(hasher, raw_password, salt, iterations=None):
+        queries_before_hash.append(len(account_selects(queries.captured_queries)))
+        costs.append(iterations if iterations is not None else hasher.iterations)
+        return encode(hasher, raw_password, salt, iterations)
+
+    stored_password = user.password
+    with (
+        CaptureQueriesContext(connection) as queries,
+        patch.object(User, "check_password", autospec=True, wraps=check_password,
+                     side_effect=check_password) as check,
+        patch.object(auth, "_burn_password_hash", create=True, wraps=burn_hash) as burn,
+        patch.object(PBKDF2PasswordHasher, "encode", record_encode),
+    ):
+        response = login_attempt(APIClient(), identifier, password)
+
+    assert len(account_selects(queries.captured_queries)) == 1
+    assert queries_before_hash and queries_before_hash[0] == 1
+    assert response.status_code == expected_status
+    if expected_status == 401:
+        assert response.json()["error"]["code"] == "AUTH_INVALID"
+        assert sum(costs) == PBKDF2PasswordHasher.iterations
+        user.refresh_from_db()
+        assert user.password == stored_password
+
+    assert (check.call_count, burn.call_count) == ((1, 0) if real_check else (0, 1))
 
 
 class TestLogin:
@@ -101,11 +173,83 @@ class TestLogin:
             == 1
         )
 
-    def test_identifier_accepts_institutional_id_username_and_email(self) -> None:
-        user = assign_roles(make_user(), "AUTHOR")
-        for identifier in ("INST-1001", "a.lopez", "A.LOPEZ@UNL.EDU.EC"):
-            client, response = login_client(identifier=identifier)
+    @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+    @pytest.mark.parametrize("roles", [("AUTHOR",), ("REVIEWER",), ("AUTHOR", "REVIEWER")])
+    @pytest.mark.parametrize("identifier,password,expected_status", DECISION_CASES)
+    def test_editorial_login_decision(self, roles, identifier, password, expected_status) -> None:
+        email = identifier if identifier in FOREIGN_EMAILS else "a.lopez@unl.edu.ec"
+        user = assign_roles(make_user(email=email), *roles)
+        response = login_attempt(APIClient(), identifier, password)
+        assert response.status_code == expected_status
+        if expected_status == 200:
             assert response.json()["user"]["id"] == str(user.id)
+            return
+
+        normalized = identifier.strip().lower()
+        assert not LoginAttempt.objects.get(identifier=normalized).successful
+        event = AuditLog.objects.get(action="LOGIN", request_id=response["X-Request-ID"])
+        assert event.result == AuditLog.Result.FAILURE
+        assert event.details["identifier"] == normalized
+
+        reference = login_attempt(APIClient(), "a.lopez@unl.edu.ec", WRONG_PASSWORD)
+        assert reference.status_code == 401
+        assert response.json()["error"]["code"] == "AUTH_INVALID"
+        assert response.json()["error"]["message"] == GENERIC_AUTH_MESSAGE
+
+        body = json.loads(response.content)
+        reference_body = json.loads(reference.content)
+        assert body["meta"].pop("request_id") == response["X-Request-ID"]
+        assert reference_body["meta"].pop("request_id") == reference["X-Request-ID"]
+        assert body == reference_body
+        assert {
+            name: value for name, value in response.items() if name.lower() != "x-request-id"
+        } == {
+            name: value for name, value in reference.items() if name.lower() != "x-request-id"
+        }
+
+    @pytest.mark.parametrize("identifier,password,expected_status", DECISION_CASES)
+    def test_login_cost_by_identifier(self, identifier, password, expected_status) -> None:
+        email = identifier if identifier in FOREIGN_EMAILS else "a.lopez@unl.edu.ec"
+        user = assign_roles(make_user(email=email), "AUTHOR")
+        real_check = expected_status == 200 or password == WRONG_PASSWORD
+        measure_login(user, identifier, password, expected_status, real_check=real_check)
+
+    @pytest.mark.parametrize("is_active,password,expected_status", [
+        (True, WRONG_PASSWORD, 401),
+        (True, PASSWORD, 200),
+        (False, PASSWORD, 401),
+    ])
+    def test_login_cost_with_legacy_password(self, is_active, password, expected_status) -> None:
+        user = assign_roles(make_user(is_active=is_active), "AUTHOR")
+        legacy_password = make_password(PASSWORD, hasher=LegacyPBKDF2PasswordHasher())
+        user.password = legacy_password
+        user.save(update_fields=["password"])
+
+        measure_login(user, user.email, password, expected_status, real_check=is_active)
+
+        if expected_status == 200:
+            user.refresh_from_db()
+            assert user.password != legacy_password
+            assert PBKDF2PasswordHasher().decode(user.password)["iterations"] == (
+                PBKDF2PasswordHasher.iterations
+            )
+
+    def test_login_cost_with_unusable_password(self) -> None:
+        user = assign_roles(make_user(), "AUTHOR")
+        user.set_unusable_password()
+        user.save(update_fields=["password"])
+
+        measure_login(user, user.email, PASSWORD, 401, real_check=False)
+
+    @pytest.mark.parametrize("active,password,expected_status", [
+        (True, PASSWORD, 200),
+        (True, WRONG_PASSWORD, 401),
+        (False, PASSWORD, 401),
+    ])
+    def test_admin_username_login_cost(self, active, password, expected_status) -> None:
+        user = assign_roles(make_user(is_active=active), "ADMIN")
+
+        measure_login(user, user.username.upper(), password, expected_status, real_check=active)
 
     def test_invalid_inactive_and_unknown_answer_the_same_generic_message(self) -> None:
         active = make_user()

@@ -12,7 +12,10 @@ class LoginSerializer(serializers.Serializer):
 
     identifier = serializers.CharField(
         max_length=254,
-        help_text="ID institucional, usuario o correo electrónico.",
+        help_text=(
+            "Correo institucional @unl.edu.ec. El Administrador también puede usar su usuario "
+            "si el despliegue lo permite."
+        ),
     )
     password = serializers.CharField(
         write_only=True,

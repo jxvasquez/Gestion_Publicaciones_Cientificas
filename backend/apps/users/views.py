@@ -72,7 +72,8 @@ def _clear_refresh_cookie(response: Response) -> None:
         operation_id="auth_login",
         summary="Iniciar sesión",
         description=(
-            "Valida las credenciales institucionales y abre la sesión. Devuelve el token de "
+            "Abre la sesión con el correo institucional @unl.edu.ec y la contraseña. "
+            "El Administrador también puede usar su nombre de usuario. Devuelve el token de "
             "acceso en `data.access` y deja el de renovación en la cookie `gpc_refresh` "
             "(`HttpOnly`, `SameSite=Strict`). Toda falla de credenciales responde lo mismo "
             "(`AUTH_INVALID`) para no revelar qué cuentas existen. Cinco fallos en quince "
