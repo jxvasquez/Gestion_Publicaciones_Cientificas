@@ -95,7 +95,7 @@ description: "Tareas de implementación de la autenticación por correo instituc
   - El correo en mayúsculas o con espacios da `200`.
   - `username`, ID institucional, correo de otro dominio y los identificadores anómalos de los casos límite dan `401`.
   - Cada `401` es igual, en estado, cuerpo sin `meta.request_id` y cabeceras sin `X-Request-ID`, al de una contraseña errónea, deja un `LoginAttempt` fallido y un evento `LOGIN` `FAILURE`.
-- [ ] T019 [P] [US1] Agregar a `backend/tests/users/test_auth.py` la prueba de costo de SC-002. En cada fila de la tabla, envolver con `unittest.mock.patch(..., wraps=...)` `User.check_password` y `_burn_password_hash` y exigir exactamente una verificación por intento. Envolver `PBKDF2PasswordHasher.encode`, sumar su argumento `iterations` y exigir en todo intento rechazado una suma igual al factor vigente (`PBKDF2PasswordHasher.iterations`). Repetir las filas con contraseña errónea sobre una cuenta con hash heredado de la mitad de iteraciones (`make_password(..., hasher=<subclase con menos iteraciones>)`): la suma debe ser también el factor vigente y el hash no debe cambiar. Con contraseña correcta y hash heredado, el acceso funciona y el hash queda re-cifrado al factor vigente. Con `CaptureQueriesContext`, exigir exactamente una consulta `SELECT` sobre `users_user` antes de validar la contraseña.
+- [ ] T019 [P] [US1] Agregar a `backend/tests/users/test_auth.py` la prueba de costo de SC-002. En cada fila de la tabla, envolver con `unittest.mock.patch(..., wraps=...)` `User.check_password` y `_burn_password_hash` y exigir exactamente una verificación por intento. Envolver `PBKDF2PasswordHasher.encode`, sumar su argumento `iterations` y exigir en todo intento rechazado una suma igual al factor vigente (`PBKDF2PasswordHasher.iterations`). Repetir las filas con contraseña errónea sobre una cuenta con hash heredado de la mitad de iteraciones (`make_password(..., hasher=<subclase con menos iteraciones>)`): la suma debe ser también el factor vigente y el hash no debe cambiar. Con contraseña correcta y hash heredado, el acceso funciona y el hash queda re-cifrado al factor vigente. Una cuenta inactiva con hash heredado y contraseña correcta, y una cuenta con contraseña no usable (`set_unusable_password()`), responden el `401` genérico con una sola llamada a `_burn_password_hash`, ninguna a `User.check_password`, suma igual al factor vigente y el hash sin cambiar. Con `CaptureQueriesContext`, exigir exactamente una consulta `SELECT` sobre `users_user` antes de validar la contraseña.
 - [ ] T020 [P] [US1] Actualizar `frontend/src/app/features/auth/login/login.component.spec.ts`:
   - El campo se rotula «Correo institucional», tiene `type="text"`, `inputmode="email"`, `autocomplete="username"`, `autocapitalize="none"` y `spellcheck="false"`, y su `aria-describedby` incluye `identifier-hint` con «nombre.apellido@unl.edu.ec».
   - Vacío muestra «Escriba su correo institucional.».
@@ -110,7 +110,7 @@ description: "Tareas de implementación de la autenticación por correo instituc
 
 ### Implementation for User Story 1
 
-- [ ] T022 [US1] Reescribir `authenticate_by_identifier()` en `backend/apps/users/services/auth.py` según los pasos 1, 3 y 4 del «Flujo del inicio de sesión» de [plan.md](plan.md#flujo-del-inicio-de-sesión). Agregar `login_method_of()`, la rama de correo con `is_institutional_email()`, la rama de `username` con el rol `ADMIN` activo en la misma consulta y `_burn_password_hash()` para toda rama que no admite la cuenta. Quitar `institutional_id` de la búsqueda. Actualizar los docstrings del módulo y de `normalize_identifier()`.
+- [ ] T022 [US1] Reescribir `authenticate_by_identifier()` en `backend/apps/users/services/auth.py` según los pasos 1, 3 y 4 del «Flujo del inicio de sesión» de [plan.md](plan.md#flujo-del-inicio-de-sesión). Agregar `login_method_of()`, la rama de correo con `is_institutional_email()`, la rama de `username` con el rol `ADMIN` activo en la misma consulta, la admisión previa (`is_active` y `has_usable_password()` antes de verificar) y `_burn_password_hash()` para toda cuenta no admitida. Quitar `institutional_id` de la búsqueda. Actualizar los docstrings del módulo y de `normalize_identifier()`.
 - [ ] T023 [US1] Actualizar el `help_text` de `identifier` en `backend/apps/users/serializers.py` y la descripción de `LoginView` en `backend/apps/users/views.py` según «Contrato de la API» de [plan.md](plan.md#contrato-de-la-api). Regenerar `docs-site/api/openapi.yaml` con `./scripts/build_docs_api.sh` y comprobar que `tests/test_openapi.py` sigue pasando.
 - [ ] T024 [US1] Modificar `frontend/src/app/features/auth/login/login.component.html`, `.ts` y `.scss` según FR-017 y el mapa de cambios del frontend: rótulo, atributos, ayuda, validador `institutionalDomain` y mensajes por error. Comprobar en ambos temas que la ayuda usa `--gpc-text-muted` y el error los tokens vigentes.
 - [ ] T025 [US1] Cambiar la etiqueta a «Correo institucional» en `frontend/e2e/support/ui.ts`, `01-sesion.e2e.ts` y `06-teclado.e2e.ts`, y la cuenta inexistente de `01-sesion` a `no-existe-e2e@unl.edu.ec`.
@@ -496,6 +496,63 @@ with patch.object(account, "save") as save:
 PY
 ```
 
+#### Cuenta inactiva con hash heredado y contraseña correcta
+
+**Bloqueada antes de T018.** La resolución de R-07 iguala el costo cuando la contraseña es incorrecta. El paso 4 todavía indica ejecutar `user.check_password()` antes de comprobar `is_active`. Cuando la cuenta está inactiva y la contraseña es correcta, Django actualiza el hash durante esa verificación y después se devuelve `401 AUTH_INVALID`. Por tanto, este rechazo cuesta 1 500 000 iteraciones frente a las 1 000 000 que exigen FR-004 y SC-002. Falta definir si la cuenta inactiva debe pasar al hash fantasma antes de verificar su contraseña.
+
+La reproducción tardó 0,79 s con Django 5.2.20. Se llamó al endpoint real con la persistencia simulada y se instrumentó PBKDF2. La contraseña errónea produjo `401`, 1 000 000 iteraciones y cero guardados. La correcta produjo `401`, 1 500 000 iteraciones y una llamada a `save()`. T018–T025 y las suites del checkpoint quedan pendientes.
+
+```bash
+# Usa Django 5.2.20 del entorno temporal preparado arriba.
+PYTHONPATH="/tmp/gpc-us1-django-5.2.20:$PWD/backend" DJANGO_SETTINGS_MODULE=config.settings.development backend/.venv/bin/python - <<'PY'
+from contextlib import nullcontext
+from unittest.mock import patch
+
+import django
+
+django.setup()
+
+from django.contrib.auth.hashers import get_hasher
+from rest_framework.test import APIClient
+
+from apps.users.services import auth
+
+hasher = get_hasher()
+password = "clave-de-prueba"
+email = "cuenta.inactiva@unl.edu.ec"
+legacy = hasher.encode(password, hasher.salt(), hasher.iterations // 2)
+client = APIClient()
+
+for candidate in ("incorrecta", password):
+    user = auth.User(email=email, is_active=False, password=legacy)
+    with (
+        patch.object(auth.User.objects, "filter") as filter_users,
+        patch.object(user, "save") as save,
+        patch.object(auth, "lockout_remaining_seconds", return_value=None),
+        patch.object(auth.transaction, "atomic", side_effect=nullcontext),
+        patch.object(auth.LoginAttempt.objects, "create"),
+        patch.object(auth.AuditService, "record"),
+        patch.object(hasher, "encode", wraps=hasher.encode) as derive,
+    ):
+        filter_users.return_value.first.return_value = user
+        response = client.post(
+            "/api/v1/auth/login/",
+            {"identifier": email, "password": candidate},
+            format="json",
+        )
+    iterations = sum(
+        call.args[2] if len(call.args) > 2 else hasher.iterations
+        for call in derive.call_args_list
+    )
+    code = response.json()["errors"][0]["code"]
+    assert (response.status_code, code) == (401, "AUTH_INVALID")
+    assert filter_users.call_count == 1
+    print(candidate == password, response.status_code, code, iterations, save.call_count)
+PY
+```
+
+
+**Resolución (Claude Code, 17/12/2026).** La admisión se decide antes de verificar la contraseña: la cuenta existe, está activa, tiene una contraseña usable y la rama la acepta. Toda cuenta no admitida recibe el hash fantasma, aunque la contraseña sea correcta, y no se modifica. Cubre también las contraseñas no usables, que `check_password()` rechazaba sin derivar. Se actualizaron FR-004 de `spec.md`, R-07 y el paso 4 de `plan.md`, T019 y T022. Si aparece otro caso de costo que esta regla ya cubre, se aplica sin detener la fase.
 ### Acceso del Administrador, límites y auditoría (US2, T026 a T034)
 
 *Pendiente.*
