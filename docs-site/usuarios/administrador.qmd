@@ -39,6 +39,8 @@ Cada consulta de la lista y cada apertura de un detalle genera su propio evento.
 
 Al abrir un evento ve sus datos y el estado de la **integridad de la cadena**. Cada evento guarda la huella (SHA-256) del anterior, de modo que cualquier alteración rompe la cadena. Además, la base de datos rechaza cualquier `UPDATE` o `DELETE` sobre la tabla de auditoría.
 
+En un evento `LOGIN`, el detalle indica el **Método de acceso**: «Correo institucional» o «Usuario (acceso de emergencia)».
+
 Para una verificación completa, el sistema ejecuta una comprobación periódica de la cadena (cada mes) que también puede lanzar el responsable técnico:
 
 ```bash
@@ -68,3 +70,10 @@ La corrección queda en el historial del manuscrito y en la auditoría. Ya no ex
 ## Cuentas y roles
 
 No hay autorregistro ni pantalla de alta. Las cuentas y los roles los gestiona el responsable técnico con comandos de consola (`create_user`, `seed_roles`); vea [Despliegue y operación](../ingenieria/despliegue.qmd).
+
+
+## Acceso de emergencia
+
+Entre normalmente con su correo `@unl.edu.ec`. Cuando el despliegue permite el acceso de emergencia, puede escribir su usuario (la parte anterior a `@`) en el mismo campo. Los intentos sin `@` se bloquean tras tres fallos por usuario o diez desde la misma IP en 30 minutos. El tiempo de espera se indica al bloquear el intento.
+
+El responsable técnico puede deshabilitar esta vía tras verificar el acceso por correo. Consulte [Despliegue y operación](../ingenieria/despliegue.qmd#cuentas).

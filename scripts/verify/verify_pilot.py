@@ -13,6 +13,7 @@ API real:
    se detecta, y volver a restaurar lo repara.
 5. Superficie expuesta: puertos publicados, ubicaciones internas y ``/media/``,
    redirección a HTTPS, versiones TLS, certificado, cookies y cabeceras.
+6. Alta y acceso institucional (88 criterios en total en el escenario por defecto).
 
 Solo biblioteca estándar. Código de salida 0 si todo se cumple, 1 si no.
 """
@@ -417,7 +418,7 @@ class Verifier:
                    "; ".join(c.split(";")[0].split("=")[0] for c in cookies))
 
     def phase_admin(self) -> None:
-        print("\n8. Django Admin apagado y alta de cuentas sin Admin (D-31)", flush=True)
+        print("\n8. Alta de cuentas sin Admin y acceso por correo institucional", flush=True)
         probes = ["/admin", "/admin/", "/admin/login/", "/admin/users/user/add/",
                   "/static/admin/css/base.css", "/static/admin/js/core.js"]
         for path in probes:
@@ -431,20 +432,43 @@ class Verifier:
         self.check("la API sigue respondiendo por el mismo servidor", status == 200, str(status))
 
         password = self.args.password
+        email = "alta.prueba@unl.edu.ec"
         base = ["exec", "-T", "backend", "python", "manage.py", "create_user", "alta-prueba",
-                "--first-name", "Alta", "--last-name", "Prueba", "--email", "alta.prueba@unl.edu.ec",
+                "--first-name", "Alta", "--last-name", "Prueba",
                 "--role", "AUTHOR", "--role", "REVIEWER", "--areas", "Ingeniería en Computación", "--password", password]
         created = compose(*base)
-        self.check("create_user da de alta una cuenta con dos roles", created.returncode == 0, text(created).strip()[-80:])
-        connection = self.api.connect()
-        connection.request("POST", "/api/v1/auth/login/", body=json.dumps({"identifier": "alta.prueba@unl.edu.ec", "password": password}),
-                           headers={"Content-Type": "application/json"})
-        response = connection.getresponse()
-        payload = load_test.as_json(response.read())
-        connection.close()
-        self.check("la cuenta nueva inicia sesión por la API", response.status == 200 and "access" in payload, str(response.status))
+        self.check("create_user genera el correo y añade AUTHOR y REVIEWER",
+                   created.returncode == 0 and f"Cuenta creada: alta-prueba · inicia sesión con {email}" in text(created)
+                   and "Roles añadidos: AUTHOR, REVIEWER" in text(created))
+
+        def login(identifier: str) -> tuple[int, dict]:
+            status, _, body = self.api.call(
+                "POST", "/api/v1/auth/login/", phase="alta",
+                json_body={"identifier": identifier, "password": password},
+            )
+            return status, load_test.as_json(body)
+
+        status, payload = login(email)
+        self.check("la cuenta nueva inicia sesión con el correo generado", status == 200 and "access" in payload, str(status))
+        status, payload = login("alta.prueba")
+        code = payload.get("error", {}).get("code")
+        self.check("el usuario del Autor recibe 401 AUTH_INVALID", status == 401 and code == "AUTH_INVALID",
+                   f"HTTP {status}, código {code}")
+        admin = compose(
+            "exec", "-T", "backend", "python", "manage.py", "create_user", "load-admin",
+            "--first-name", "Administrador", "--last-name", "Carga", "--email", load_test.email_of("load-admin"),
+            "--role", "ADMIN", "--password", password,
+        )
+        status, payload = login("load-admin") if admin.returncode == 0 else (0, {})
+        self.check("el Administrador de carga inicia sesión por usuario",
+                   status == 200 and "access" in payload, f"alta: {admin.returncode}, HTTP {status}")
+        checked = compose("exec", "-T", "backend", "python", "manage.py", "check_institutional_emails")
+        self.check("check_institutional_emails encuentra todas las cuentas en orden",
+                   checked.returncode == 0, text(checked).strip()[-180:])
         again = compose(*base)
-        self.check("repetir create_user es idempotente", again.returncode == 0 and "ninguno" in text(again), text(again).strip()[-80:])
+        self.check("repetir create_user conserva la cuenta, el correo y los roles",
+                   again.returncode == 0 and f"Cuenta existente: alta-prueba · inicia sesión con {email}" in text(again)
+                   and "Roles añadidos: ninguno" in text(again) and "Correo actualizado:" not in text(again))
         wrong = compose("exec", "-T", "backend", "python", "manage.py", "create_user", "x", "--first-name", "X",
                         "--last-name", "X", "--email", "x@unl.edu.ec", "--role", "JEFE")
         self.check("un rol inexistente se rechaza", wrong.returncode != 0 and "Roles no válidos" in text(wrong))

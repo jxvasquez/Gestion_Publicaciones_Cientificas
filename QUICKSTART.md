@@ -78,7 +78,7 @@ docker compose exec backend python manage.py create_user "$ADMIN_ID" \
   --email "$ADMIN_CORREO" --role ADMIN
 ```
 
-La contraseña inicial se muestra **una sola vez**: anótala. En producción las cuentas se crean **siempre** con `create_user` (el Django Admin no existe):
+Si omites `--email`, se genera una dirección a partir de los nombres y apellidos. Usa el correo que imprime el comando para entrar. La contraseña inicial se muestra **una sola vez**: anótala. En producción las cuentas se crean **siempre** con `create_user` (el Django Admin no existe):
 
 ```bash
 # Otra cuenta (Autor, o Revisor con carreras del catálogo; no existe el rol Editor):
@@ -98,7 +98,7 @@ curl -ks https://localhost/api/health/; echo
 curl -ks -o /dev/null -w "admin: %{http_code}\n" https://localhost/admin/
 ```
 
-Debes ver los servicios en `healthy`/`running`, `"success":true` con `"data":{"status":"ok"}` y `admin: 404`. Abre `https://<tu-dominio>` e inicia sesión con `$ADMIN_ID`. Si activaste `API_DOCS_ENABLED=1` en `.env`, la documentación interactiva de la API está en `https://<tu-dominio>/api/v1/docs/`.
+Debes ver los servicios en `healthy`/`running`, `"success":true` con `"data":{"status":"ok"}` y `admin: 404`. Abre `https://<tu-dominio>` e inicia sesión con el correo institucional de la cuenta (en el ejemplo, `$ADMIN_CORREO`). Comprueba el padrón con `docker compose exec backend python manage.py check_institutional_emails`. El Administrador puede acceder de emergencia con su usuario mientras `ADMIN_ALLOW_USERNAME_LOGIN` esté habilitada. Consulta el [runbook](docs/RUNBOOK.md) §11.4 para desactivarlo. Si activaste `API_DOCS_ENABLED=1` en `.env`, la documentación interactiva de la API está en `https://<tu-dominio>/api/v1/docs/`.
 
 ---
 
@@ -149,12 +149,12 @@ docker compose exec -e ALLOW_DEV_USERS=1 backend python manage.py seed_dev_users
 
 Contraseña de todas: `Gpc-dev-2026`.
 
-| Identificador | Rol |
+| Correo institucional | Rol |
 |---|---|
-| `autor`, `autor2` | Autor |
-| `revisor`, `revisor2`, `revisor3` | Revisor |
-| `admin` | Administrador |
-| `autor.revisor` | Autor y Revisor a la vez |
+| `ana.autora@unl.edu.ec`, `andres.autor@unl.edu.ec` | Autor |
+| `rosa.revisora@unl.edu.ec`, `ramiro.revisor@unl.edu.ec`, `rebeca.revisora@unl.edu.ec` | Revisor |
+| `adriana.administradora@unl.edu.ec` | Administrador |
+| `elena.autora@unl.edu.ec` | Autor y Revisor a la vez |
 
 Repetir el comando restablece las contraseñas sin duplicar cuentas. Para una cuenta propia en desarrollo también sirve `create_user` (`docker compose exec backend python manage.py create_user <identificador> --first-name <N> --last-name <A> --email <correo> --role AUTHOR`).
 
@@ -197,6 +197,7 @@ Tras un `down -v` repite desde el paso de «Construir y levantar» de tu ruta.
 | El backend no arranca y dice `contiene un valor de ejemplo` o `faltan variables` | El `.env` conserva `change-me` o quedó vacío (¿faltó pegar el bloque de tus datos?): `rm .env` y repite el paso de configuración. |
 | `web` no arranca y menciona `fullchain.pem` | Falta el certificado: `./scripts/make_dev_cert.sh` y `docker compose up -d --wait`. |
 | `seed_dev_users` dice que se niega a correr | Falta `-e ALLOW_DEV_USERS=1` (copia el comando tal cual, con `exec -e`). |
+| «Credenciales institucionales inválidas.» al escribir un ID o un usuario | Entra con el correo completo `@unl.edu.ec`. El usuario se admite para el acceso de emergencia del Administrador si está habilitado. |
 | `create_user` dice `Faltan los roles en la base` | Ejecuta antes `docker compose exec backend python manage.py seed_roles`. |
 | `/admin/` responde 404 | Es lo esperado: el Django Admin está deshabilitado a propósito. |
 | Los logs del backend | `docker compose logs backend` |

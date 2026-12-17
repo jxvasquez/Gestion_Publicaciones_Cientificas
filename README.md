@@ -110,6 +110,8 @@ Edita `.env` y cambia al menos:
 - `EMAIL_HOST_USER`
 - `DEFAULT_FROM_EMAIL`
 
+El acceso de emergencia por usuario del Administrador está habilitado por defecto. Para desactivarlo, configura `ADMIN_ALLOW_USERNAME_LOGIN=0` en `.env` y sigue el procedimiento de `docs/RUNBOOK.md` §11.4.
+
 No uses los valores de ejemplo `change-me` en producción.
 
 > **Seguridad de sesión (TSK-16).** El refresh token viaja siempre en una
@@ -211,8 +213,10 @@ El Django Admin **no existe en producción** (`/admin/` responde `404`, D-31): l
 
 ```bash
 docker compose run --rm backend python manage.py create_user <identificador> \
-  --first-name <Nombre> --last-name <Apellidos> --email <correo> --role REVIEWER [--role AUTHOR] [--areas "Ingeniería en Computación,Derecho"]
+  --first-name <Nombre> --last-name <Apellidos> --role REVIEWER [--role AUTHOR] [--areas "Ingeniería en Computación,Derecho"]
 ```
+
+Sin `--email`, el alta propone un correo `nombre.apellido@unl.edu.ec` y ajusta la variante si ya está ocupada. Si conoces el buzón real, indícalo con `--email`. El comando muestra el correo que se usa para iniciar sesión.
 
 Sin `--password` genera una contraseña aleatoria y la muestra **una sola vez**. Es idempotente: repetirlo añade roles sin duplicar la cuenta. Los roles son `AUTHOR`, `REVIEWER` y `ADMIN`. Un Revisor necesita `--areas` con nombres o códigos de **carreras activas del catálogo** (las gestiona el Administrador en la aplicación): el sistema le asigna automáticamente solo manuscritos de esas carreras (`docs/RUNBOOK.md` §11.2).
 
@@ -222,7 +226,9 @@ Sin `--password` genera una contraseña aleatoria y la muestra **una sola vez**.
 docker compose exec -e ALLOW_DEV_USERS=1 backend python manage.py seed_dev_users
 ```
 
-Crea siete cuentas, sus carreras de ejemplo con la contraseña `Gpc-dev-2026` (cámbiala con `--password`): `autor`, `autor2`, `revisor`, `revisor2`, `revisor3`, `admin` y `autor.revisor` (Autor y Revisor a la vez). Inicia sesión con el identificador. **Solo para desarrollo:** se niega a correr sin `ALLOW_DEV_USERS=1` (el contenedor usa ajustes de producción incluso en local, así que `DEBUG` no basta como señal). Repetirlo restablece las contraseñas sin duplicar nada. No lo ejecutes en el piloto real.
+Crea siete cuentas con carreras de ejemplo y la contraseña `Gpc-dev-2026` (cámbiala con `--password`). Inicia sesión con el correo que imprime la tabla: `ana.autora@unl.edu.ec`, `andres.autor@unl.edu.ec`, `rosa.revisora@unl.edu.ec`, `ramiro.revisor@unl.edu.ec`, `rebeca.revisora@unl.edu.ec`, `adriana.administradora@unl.edu.ec` y `elena.autora@unl.edu.ec` (Autor y Revisor).
+
+**Solo para desarrollo.** El comando exige `ALLOW_DEV_USERS=1` en el contenedor de producción. Repetirlo restablece las contraseñas sin duplicar cuentas.
 
 ### 3.9 Levantar el sistema completo
 
@@ -251,6 +257,8 @@ El backend ejecuta automáticamente:
 5. Gunicorn en `0.0.0.0:8000`.
 
 ### 3.10 Verificar el despliegue
+
+Ejecuta `docker compose exec backend python manage.py check_institutional_emails` para comprobar el padrón. El comando lista las cuentas activas que necesitan corregir su correo o su usuario y sale con código 1 si encuentra alguna.
 
 Revisa el estado de los servicios:
 
@@ -659,6 +667,7 @@ Los límites de memoria viven en `docker-compose.yml` (`mem_limit`: backend 1 GB
 
 Igual que la prueba de carga, usa un **stack aislado** (`gpc_verify`, HTTPS en `VERIFY_TLS_PORT`, 19443 por defecto; HTTP en 19080), contraseñas aleatorias y se apaga al terminar (`VERIFY_KEEP=1` lo conserva). No toca la base ni los PDF de trabajo. Siembra artículos aceptados por la API real y comprueba, con código de salida distinto de cero si algo falla:
 
+- **Acceso institucional:** comprueba el alta con correo generado, el inicio de sesión por correo, el acceso de emergencia del Administrador y la revisión del padrón con `check_institutional_emails`.
 - **Restauración:** `backup.sh` produce `database.dump`, `media.tar.gz` y `SHA256SUMS` (permisos `0600/0700`); un respaldo alterado lo rechaza `restore.sh` **sin tocar la base**; se borran los volúmenes y `restore.sh` reconstruye todo sobre una base vacía. La huella del estado (filas de cada modelo, SHA-256 de cada archivo y último hash de la cadena de auditoría) es idéntica a la de antes del desastre, las cuentas inician sesión con su contraseña y el catálogo entrega por Nginx los mismos PDF.
 - **Integridad:** `verify_integrity` pasa tras restaurar, detecta un PDF alterado (sale distinto de cero) y volver a restaurar lo repara.
 - **Puertos:** el compose base solo tiene `db`, `backend` y `web`; solo `web` publica y solo 80 y 443; `backend_net` es interna; el compose de desarrollo liga PostgreSQL y Adminer a `127.0.0.1`. El CI repite la comprobación estática.

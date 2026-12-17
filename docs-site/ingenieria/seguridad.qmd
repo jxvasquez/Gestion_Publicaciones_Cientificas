@@ -9,12 +9,22 @@ La seguridad se apoya en capas independientes: si una falla, las demás siguen p
 
 | Aspecto | Implementación |
 |---|---|
-| Credenciales | Institucionales; sin autorregistro. Se acepta ID institucional, usuario o correo. |
+| Credenciales | Correo `@unl.edu.ec` y contraseña. El Administrador puede usar su usuario si `ADMIN_ALLOW_USERNAME_LOGIN` está habilitada (valor por defecto). |
 | Token de acceso | JWT de **15 minutos** (`JWT_ACCESS_MINUTES`). Vive solo en la memoria del cliente: nunca en `localStorage` ni en cookies. |
 | Token de renovación | **7 días** (`JWT_REFRESH_DAYS`), en la cookie `gpc_refresh` con `HttpOnly`, `SameSite=Strict` y `Secure` en producción. De un solo uso: al rotar, el anterior queda revocado; si alguien reutiliza uno ya consumido, se detecta y la cadena de reemplazo muere con él. |
 | Inactividad | La sesión se cierra tras 30 minutos (`SESSION_IDLE_MINUTES`). |
-| Fuerza bruta | Cinco intentos fallidos por identificador en quince minutos bloquean el acceso (`AUTH_LOCKED`, con `Retry-After`). |
+| Límites de intentos | Con `@`, cinco fallos por identificador en quince minutos. Sin `@`, tres por identificador o diez por IP en 30 minutos. El primer intento posterior al alcanzar un límite devuelve `429 AUTH_LOCKED` con `Retry-After`. |
 | No enumeración de cuentas | Cualquier falla (token mal formado, vencido, cuenta inexistente o deshabilitada, contraseña errónea) responde el **mismo** `AUTH_INVALID`. |
+
+| Identificador enviado | Condición de acceso | Resultado |
+|---|---|---|
+| Correo `@unl.edu.ec` | Cuenta activa con contraseña válida | `200` |
+| Usuario sin `@` | Cuenta activa con rol `ADMIN` activo, configuración habilitada y contraseña válida | `200` |
+| Cualquier otro caso de credenciales | ID institucional, dominio no admitido, cuenta inexistente o no admitida, o contraseña incorrecta | `401 AUTH_INVALID` con el mismo mensaje genérico |
+
+Antes de buscar la cuenta se aplican los límites por la forma del identificador. Nginx sobrescribe `X-Real-IP` con la dirección del cliente. El límite por IP usa ese dato o `REMOTE_ADDR` si falta la cabecera. Los intentos ya bloqueados no prolongan la espera.
+
+Cada intento que llega a validar credenciales hace una consulta de cuenta y una verificación de contraseña. Las ramas sin cuenta admitida usan un hash fantasma. En un rechazo con hash PBKDF2 heredado, Django completa las iteraciones hasta el factor vigente, igualando el costo de verificación.
 
 Código: `apps/users/authentication.py` (`InstitutionalJWTAuthentication`) y `apps/users/services/auth.py`.
 
@@ -29,6 +39,8 @@ El control es **por rol y por objeto**; un rol nunca concede acceso a todos los 
 La prueba `tests/security/test_access_matrix.py` clasifica **cada ruta** de la API por rol y alcance y la ejecuta contra siete tipos de actor (sin credenciales, autor propietario, otro autor, revisor asignado, otro revisor, administrador y usuario sin rol). **Falla si se añade una ruta sin clasificarla.**
 
 ## Doble ciego
+
+El correo y su parte local identifican a la persona. Las respuestas, pantallas y avisos mantienen ambos datos fuera del lado opuesto del doble ciego. El Autor conserva acceso a los contactos de autoría que registró en su manuscrito.
 
 Es una regla de negocio inquebrantable que se aplica en varias capas:
 
@@ -77,6 +89,7 @@ Los archivos de credenciales locales (por ejemplo `credentials.txt`) están igno
 - Toda acción crítica genera un evento; **si no se puede auditar, la acción no se completa** (transacción compartida).
 - Cada evento guarda la huella SHA-256 del anterior (`previous_hash`, `entry_hash`): alterar uno rompe la cadena.
 - La base de datos rechaza `UPDATE` y `DELETE` sobre la tabla (disparador) y el rol de ejecución de la aplicación **no tiene** esos permisos.
+- Los eventos `LOGIN` registran `login_method` como `institutional_email` o `username_breakglass`. El detalle visible incluye el método y reserva el identificador escrito y la IP para el registro interno.
 - La auditoría solo guarda identificadores y códigos: nunca contraseñas, contenido de manuscritos ni comentarios confidenciales.
 - `manage.py verify_integrity` recorre la cadena; corre mensualmente por `cron`.
 

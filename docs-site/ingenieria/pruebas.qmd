@@ -40,6 +40,11 @@ Las pruebas están escritas contra los criterios de las historias de usuario (`s
 | Reintentos y fallos a mitad de operación no dejan rastros | `test_failure_injection.py`, `test_concurrency.py` |
 | Contrato de respuesta, paginación, health y OpenAPI | `test_envelope.py`, `test_contract_envelope.py`, `test_pagination.py`, `test_health.py`, `test_openapi.py` |
 
+
+La autenticación por correo se cubre en `tests/users`. La matriz de inicio de sesión verifica respuestas genéricas, consultas y costo de los rechazos. Las pruebas de límites congelan el reloj y comprueban el bloqueo por identificador y por IP. `test_institutional_email.py` y `test_provisioning.py` verifican las variantes del generador, la resolución de colisiones, el alta y el diagnóstico del padrón.
+
+Playwright comprueba el formulario y el método de acceso en auditoría (`01-sesion`), la protección de correos y partes locales en ambos lados del doble ciego (`04-fuga-de-identidad`) y la accesibilidad del formulario en ambos temas (`05-accesibilidad`). La fase 8 de `./scripts/verify_pilot.sh` comprueba el alta sin correo explícito y el acceso en el stack aislado.
+
 ## Cómo ejecutarlas
 
 ### Backend

@@ -289,14 +289,16 @@ Centralizar el ciclo editorial en un flujo único, trazable y confidencial, dond
 
 **Criterios de aceptación**
 
-1. **CA-HU-01-01 — Acceso exitoso:** Dado que la persona ingresa credenciales institucionales válidas y su cuenta está activa, cuando confirma el inicio de sesión, entonces el sistema crea una sesión autenticada y la dirige a su panel unificado, sin solicitar la elección de un rol.
+1. **CA-HU-01-01 — Acceso exitoso:** Dado que la persona ingresa su correo institucional `@unl.edu.ec` y una contraseña válida y su cuenta está activa, cuando confirma el inicio de sesión, entonces el sistema crea una sesión autenticada y la dirige a su panel unificado, sin solicitar la elección de un rol.
 2. **CA-HU-01-02 — Credenciales inválidas (error):** Dado que la persona ingresa credenciales incorrectas, cuando intenta acceder, entonces el sistema deniega el acceso con un mensaje genérico que no revela si la cuenta existe y registra el intento fallido.
 3. **CA-HU-01-03 — Cuenta inactiva o suspendida (error):** Dado que la cuenta está inactiva o suspendida, cuando la persona intenta acceder con credenciales correctas, entonces el sistema deniega el acceso con el mismo mensaje genérico y registra el evento.
-4. **CA-HU-01-04 — Límite de intentos (caso límite):** Dado que se alcanza el límite institucional de intentos fallidos (por defecto, cinco intentos en quince minutos), cuando la persona intenta un nuevo acceso, entonces el sistema bloquea temporalmente el intento durante el periodo definido, informa el tiempo de espera y registra el bloqueo.
+4. **CA-HU-01-04 — Límite de intentos (caso límite):** Dado que se alcanza el límite de fallos de acceso (cinco por correo en quince minutos, o para intentos sin `@`, tres por identificador o diez por IP en treinta minutos), cuando la persona intenta un nuevo acceso, entonces el sistema bloquea temporalmente el intento durante el periodo definido, informa el tiempo de espera y registra el bloqueo.
 5. **CA-HU-01-05 — Cierre de sesión (éxito):** Dado que la persona tiene una sesión activa, cuando selecciona cerrar sesión, entonces la sesión termina y cualquier acceso posterior exige autenticarse de nuevo.
 6. **CA-HU-01-06 — Sesión expirada (caso límite):** Dado que la sesión supera el tiempo de inactividad institucional, cuando la persona intenta realizar una acción, entonces el sistema cierra la sesión, solicita autenticación y no muestra datos protegidos.
 7. **CA-HU-01-07 — Registro de auditoría (éxito):** Dado un intento de acceso exitoso o fallido, cuando el sistema lo procesa, entonces registra fecha, identificador de la persona, resultado y motivo del rechazo cuando corresponda, sin conservar la contraseña.
 8. **CA-HU-01-08 — Acceso ya autenticado (caso límite):** Dado que la persona ya tiene una sesión activa, cuando vuelve a solicitar el inicio de sesión, entonces el sistema la dirige a su panel sin crear una sesión duplicada.
+9. **CA-HU-01-09 — Acceso de un rol editorial con usuario (error):** Dado que un Autor o Revisor intenta entrar con su usuario o su ID institucional, cuando envía su contraseña, entonces recibe el `401 AUTH_INVALID` genérico y se registra el fallo.
+10. **CA-HU-01-10 — Acceso de emergencia del Administrador (éxito):** Dado que una cuenta activa tiene el rol Administrador activo y el despliegue habilita `ADMIN_ALLOW_USERNAME_LOGIN`, cuando la persona escribe su usuario y contraseña válida, entonces inicia sesión y la auditoría registra `username_breakglass`. Con la variable deshabilitada se rechaza esa vía y se conserva el acceso por correo.
 
 ---
 
@@ -723,7 +725,7 @@ Centralizar el ciclo editorial en un flujo único, trazable y confidencial, dond
 5. **CA-HU-20-05 — Sin contenido sensible (éxito):** Dado un registro de auditoría, cuando se consulta, entonces no contiene el contenido del manuscrito, comentarios completos de evaluación ni datos personales innecesarios.
 6. **CA-HU-20-06 — Acceso indebido (error):** Dado un usuario que no es Administrador, cuando intenta consultar o alterar la auditoría, entonces el sistema deniega el acceso y registra el intento.
 7. **CA-HU-20-07 — Auditoría no disponible (error):** Dado que el registro de auditoría no está disponible, cuando se intenta una acción crítica, entonces el sistema la bloquea con un mensaje claro y no pierde el evento de forma silenciosa.
-8. **CA-HU-20-08 — Intento fallido de acceso (caso límite):** Dado un inicio de sesión fallido, cuando se registra, entonces se conserva el identificador intentado y el resultado, pero nunca la contraseña.
+8. **CA-HU-20-08 — Auditoría de acceso:** Dado un intento de inicio de sesión exitoso, fallido o bloqueado, cuando se registra, entonces se conserva el identificador intentado, la IP, el resultado y el método (`institutional_email` o `username_breakglass`). El detalle de auditoría muestra el método como «Correo institucional» o «Usuario (acceso de emergencia)». La contraseña queda excluida del registro y el detalle omite el identificador escrito y la IP.
 9. **CA-HU-20-09 — Consulta de auditoría (caso límite):** Dado un acceso al registro de auditoría, cuando se realiza, entonces el propio acceso queda registrado.
 10. **CA-HU-20-10 — Conservación (caso límite):** Dado un registro de auditoría, cuando transcurre el periodo de conservación institucional, entonces se aplica la política definida y no se elimina durante la operación normal.
 

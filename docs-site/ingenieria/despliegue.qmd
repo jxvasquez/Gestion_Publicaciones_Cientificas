@@ -46,7 +46,7 @@ docker compose up -d --build --wait
 # 5. Roles y primera cuenta de administrador
 docker compose exec backend python manage.py seed_roles
 docker compose exec backend python manage.py create_user admin \
-  --first-name Nombre --last-name Apellido --email admin@unl.edu.ec --role ADMIN
+  --first-name Nombre --last-name Apellido --role ADMIN
 ```
 
 Compruebe:
@@ -62,6 +62,17 @@ curl -ks -o /dev/null -w "admin: %{http_code}\n" https://localhost/admin/   # de
 En producción las cuentas se crean **siempre** con `create_user` (no hay Django Admin). No ejecute `seed_dev_users` en producción: se niega a correr sin una variable explícita.
 :::
 
+
+`create_user` genera un correo `nombre.apellido@unl.edu.ec` y muestra la dirección con la que se inicia sesión. Indique `--email` cuando conozca el buzón real. En un despliegue con cuentas existentes, la migración comprueba identificadores y correos duplicados antes de modificar el padrón. Corrija los IDs señalados según el runbook si se interrumpe.
+
+Antes de endurecer el acceso, ejecute:
+
+```bash
+docker compose exec backend python manage.py check_institutional_emails
+```
+
+El comando lista las cuentas activas con roles activos que requieren corregir su correo o usuario. Sale con código 1 si encuentra alguna. Verifique que no liste Administradores y que pueda entrar por correo. Luego fije `ADMIN_ALLOW_USERNAME_LOGIN=0` en `.env` y ejecute `docker compose up -d --force-recreate backend`.
+
 ## Variables de entorno
 
 Todas viven en `.env` (nunca se versiona). `.env.example` es la plantilla.
@@ -75,6 +86,7 @@ Todas viven en `.env` (nunca se versiona). `.env.example` es la plantilla.
 | `APP_DB_USER`, `APP_DB_PASSWORD` | Rol de ejecución de la aplicación (sin superusuario y sin `UPDATE`/`DELETE` sobre la auditoría). |
 | `JWT_ACCESS_MINUTES`, `JWT_REFRESH_DAYS`, `SESSION_IDLE_MINUTES` | Duración del acceso (15), de la renovación (7) y de la inactividad (30). |
 | `COOKIE_SECURE` | Debe ser `1` en producción. |
+| `ADMIN_ALLOW_USERNAME_LOGIN` | `1` (por defecto) habilita el acceso de emergencia del Administrador por usuario. Use `0` para desactivarlo. |
 | `API_DOCS_ENABLED` | `1` publica Swagger UI en `/api/v1/docs/` y el schema en `/api/v1/schema/`; `0` las apaga (`404`). |
 | `MAX_PDF_SIZE_MB`, `NGINX_CLIENT_MAX_BODY_SIZE` | Límite del PDF (50) y de la solicitud (60m). Deben coincidir entre Nginx, Django y Angular. |
 | `MEDIA_ROOT` | Ruta del volumen de PDF. |
