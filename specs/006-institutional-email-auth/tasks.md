@@ -167,17 +167,17 @@ description: "Tareas de implementación de la autenticación por correo instituc
   - En `test_no_identifying_value_in_any_response`, agregar `cycle.owner.username` a los secretos y exigir que toda dirección que encuentre `[a-z0-9._-]+@unl\.edu\.ec` en `reviewer_texts` sea la del propio Revisor.
   - En `test_no_reviewer_identity_nor_confidential_comments`, buscar en `author_texts` el correo y el `username` de cada Revisor y cualquier dirección `@unl.edu.ec` que no sea la del Autor ni la de un autor que él registró en el manuscrito (`ManuscriptAuthor.email`), por ejemplo `carlos.reservado@unl.edu.ec`, que sí debe poder ver y editar.
   - Si un coautor del ciclo tiene correo `@unl.edu.ec`, incluirlo como secreto.
-- [ ] T036 [P] [US3] Ampliar las comprobaciones de identidad de `backend/tests/security/test_access_matrix.py` y de `tests/reviews/test_double_blind.py::TestThreeReviewers` (desempate) con la misma búsqueda de direcciones ajenas, para todas las rutas del Revisor y del Autor de `MATRIX`.
-- [ ] T037 [P] [US3] Ampliar `backend/tests/notifications/test_phase5_notifications.py::test_the_mails_keep_the_double_blind`. El asunto y el cuerpo de cada correo de aviso no contienen direcciones `@unl.edu.ec` ni el `username` de la otra parte, y el único destinatario es el de la notificación.
-- [ ] T038 [P] [US3] Agregar `email` y `username` a `FORBIDDEN` de `frontend/src/app/features/reviewer/no-authorship.spec.ts` y comprobar que el caso de control sigue detectando una referencia prohibida.
-- [ ] T039 [P] [US3] Ampliar `frontend/e2e/support/env.ts` y `frontend/e2e/04-fuga-de-identidad.e2e.ts`:
+- [x] T036 [P] [US3] Ampliar las comprobaciones de identidad de `backend/tests/security/test_access_matrix.py` y de `tests/reviews/test_double_blind.py::TestThreeReviewers` (desempate) con la misma búsqueda de direcciones ajenas, para todas las rutas del Revisor y del Autor de `MATRIX`.
+- [x] T037 [P] [US3] Ampliar `backend/tests/notifications/test_phase5_notifications.py::test_the_mails_keep_the_double_blind`. El asunto y el cuerpo de cada correo de aviso no contienen direcciones `@unl.edu.ec` ni el `username` de la otra parte, y el único destinatario es el de la notificación.
+- [x] T038 [P] [US3] Agregar `email` y `username` a `FORBIDDEN` de `frontend/src/app/features/reviewer/no-authorship.spec.ts` y comprobar que el caso de control sigue detectando una referencia prohibida.
+- [x] T039 [P] [US3] Ampliar `frontend/e2e/support/env.ts` y `frontend/e2e/04-fuga-de-identidad.e2e.ts`:
   - Agregar a `AUTHOR_TOKENS` y `REVIEWER_TOKENS` los correos y las partes locales de `ACCOUNTS`.
   - Agregar `foreignInstitutionalEmails(text, own)`.
   - En cada respuesta de la API, texto visible (`visibleText`) y árbol accesible (`page.accessibility.snapshot()` o el ayudante vigente) que recorre el flujo 10, exigir cero direcciones no permitidas por FR-019: para la cuenta Autor–Revisor y el Revisor de Derecho, solo la propia; para el Autor, la propia y las de los autores de su manuscrito.
 
 ### Implementation for User Story 3
 
-- [ ] T040 [US3] Ejecutar T035 a T039. Se espera que pasen sin cambios de código de producción (R-10). Si alguna detecta una fuga, corregirla en el serializador, la carga útil o la plantilla responsable con su lista blanca, agregar el caso a la prueba que lo encontró y registrarlo en «Resultados de verificación».
+- [x] T040 [US3] Ejecutar T035 a T039. Se espera que pasen sin cambios de código de producción (R-10). Si alguna detecta una fuga, corregirla en el serializador, la carga útil o la plantilla responsable con su lista blanca, agregar el caso a la prueba que lo encontró y registrarlo en «Resultados de verificación».
 
 **Checkpoint**: cero correos y partes locales ajenas en ambos lados del doble ciego. Constitución verificada con el nuevo dato de identidad.
 
@@ -657,6 +657,34 @@ T035 conserva ambas comprobaciones. T036–T040 y el checkpoint quedan pendiente
 
 
 **Resolución (Claude Code, 17/12/2026).** El correo de un coautor que el propio Autor registró no cruza el doble ciego: es un dato suyo, necesario para editar el manuscrito. La regla de FR-019 distingue los lados. El Revisor solo puede ver su propia dirección. El Autor puede ver la suya y las de los autores de su manuscrito, nunca las de los Revisores. Se actualizaron el Independent Test de US3, FR-019 y SC-007 de `spec.md`, R-10 de `plan.md`, y T035 y T039. No hay fuga ni cambio de código de producción.
+
+#### T035–T039 · Cobertura aplicada
+
+- En T035, la lista permitida del Autor sale de los correos de `ManuscriptAuthor` de sus propios manuscritos. Un control positivo comprueba que el correo del coautor aparece en el detalle del Autor. La prueba del Revisor lo trata como identidad ajena, junto con la parte local y el `username` del coautor.
+- T036 aplica la comprobación de direcciones, partes locales y `username` en la matriz, con los dos actores de cada rol, y en ambos lados del desempate.
+- T037 compara los destinatarios de los mensajes con los destinatarios de las notificaciones pendientes. Comprueba que cada mensaje llega a una sola dirección y que el asunto y el cuerpo carecen de direcciones institucionales y de identidades del otro lado.
+- T038 verifica las referencias en TypeScript y HTML. Sus controles detectan `authors`, `email` y `username` en código y plantillas.
+- T039 verifica las respuestas del navegador y las consultas directas del flujo 10, además del texto visible y el árbol accesible. El manuscrito del flujo tiene un coautor institucional, visible en la tabla del Autor. Las comprobaciones de ambas sesiones de Revisor solo admiten el correo propio.
+
+#### T040 · Checkpoint
+
+Backend en Docker Compose con PostgreSQL 16, `API_DOCS_ENABLED=1` y `backend/` montado en `/app`.
+
+```bash
+python -m pytest -q -p no:cacheprovider --tb=line \
+  tests/reviews/test_double_blind.py tests/security tests/notifications
+```
+
+| Comando | Resultado |
+| --- | --- |
+| `pytest` en Docker Compose, con el comando anterior y `API_DOCS_ENABLED=1` | 111 OK y 0 fallos en 145,48 s de pytest y 2 min 47,90 s en total. pytest informó 27 avisos de obsolescencia de `factory_boy`. |
+| En `frontend/`, `TZ=UTC npx ng test --watch=false` | 1 388 OK en 81 archivos y 0 fallos. Vitest tardó 10,87 s y el comando completo, 20,66 s. |
+| En `frontend/`, `npx tsc -p e2e/tsconfig.json` | Correcto en 1,74 s. |
+| `./scripts/e2e.sh`, primera corrida | 68 OK y 2 fallos en 4,3 min de Playwright y 5 min 17,19 s en total. El selector de «Mis asignaciones» coincidía con el acceso del panel y con el de la navegación principal. Se acotó a la navegación principal en las dos pruebas. |
+| `./scripts/e2e.sh`, repetición completa desde un stack nuevo | 70 OK y 0 fallos, incluidos los 3 casos del flujo 10. Playwright informó 4,4 min y el comando completo tardó 5 min 15,03 s. |
+
+El checkpoint no detectó fugas según FR-019. La fase concluyó con cambios en las pruebas y en este registro, sin discrepancias pendientes.
+
 ### Generador y alta (US4, T041 a T047)
 
 *Pendiente.*

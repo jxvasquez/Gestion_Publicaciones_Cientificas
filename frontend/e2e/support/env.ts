@@ -59,28 +59,30 @@ export const COMPUTING_POOL = [
 /** Quienes pueden revisar un manuscrito de Derecho: exactamente estas dos cuentas. */
 export const LAW_POOL = ['reviewerLaw', 'authorReviewer'] as const satisfies readonly Who[];
 
-/** Fragmentos de identidad que jamás deben cruzar de un lado al otro del doble ciego. */
-export const AUTHOR_TOKENS = ['Marcela', 'Quizhpe', 'Ordóñez', 'e2e-autor'];
-export const REVIEWER_TOKENS = [
-  'Rodrigo',
-  'Valarezo',
-  'Patricia',
-  'Jaramillo',
-  'Gonzalo',
-  'Armijos',
-  'Lucía',
-  'Ochoa',
-  'Fabián',
-  'Granda',
-  'Verónica',
-  'Tapia',
-  'Julián',
-  'Espinosa',
-  'Elena',
-  'Cabrera',
-  'e2e-rev-',
-  'e2e-dual',
-];
+function identityTokens(who: Who): string[] {
+  const { id, name, email } = ACCOUNTS[who];
+  return [...name.split(' '), id, email, email.split('@')[0]];
+}
+
+/** Fragmentos de identidad que no deben cruzar el doble ciego. */
+export const AUTHOR_TOKENS = identityTokens('author');
+
+export function otherReviewerTokens(own?: Who): string[] {
+  return [...COMPUTING_POOL, ...LAW_POOL].filter((who) => who !== own).flatMap(identityTokens);
+}
+
+export const REVIEWER_TOKENS = [...otherReviewerTokens(), 'e2e-rev-'];
+
+export function foreignInstitutionalEmails(
+  text: string,
+  own: string,
+  authorEmails: readonly string[] = [],
+): string[] {
+  const allowed = new Set([own, ...authorEmails].map((email) => email.toLowerCase()));
+  const found =
+    text.toLowerCase().match(/[a-z0-9._-]+@unl\.edu\.ec(?![a-z0-9_-]|\.[a-z0-9])/g) ?? [];
+  return [...new Set(found)].filter((email) => !allowed.has(email));
+}
 
 /** Carreras del catálogo sembrado (código y nombre visible). */
 export const COMPUTING = { code: 'ingenieria-en-computacion', name: 'Ingeniería en Computación' };

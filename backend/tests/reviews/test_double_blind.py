@@ -23,6 +23,7 @@ fails too:
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,9 +34,10 @@ import pytest
 from rest_framework.test import APIClient
 
 from apps.publications import signals as publications_signals
-from apps.publications.models import ManuscriptVersion
+from apps.publications.models import ManuscriptAuthor, ManuscriptVersion
 from apps.reviews.models import IncidentReport
 from apps.reviews import signals as reviews_signals
+from apps.users.models import User
 from tests.factories import AssignmentFactory, FinalEvaluationFactory
 from tests.publications import pdf_factory as factory
 from tests.publications.test_manuscript_api import (  # noqa: F401
@@ -61,7 +63,8 @@ ADMIN_BASE = "/api/v1/admin/"
 
 OWNER_NAME = ("Beatriz", "Autorreservada")
 COAUTHOR_NAME = "Carlos Coautor Reservado"
-COAUTHOR_EMAIL = "carlos.reservado@otra.edu"
+COAUTHOR_EMAIL = "carlos.reservado@unl.edu.ec"
+COAUTHOR_USERNAME = "carlos.coautor"
 COAUTHOR_AFFILIATION = "Instituto Secreto de Estudios"
 ORIGINAL_FILENAME = "beatriz-autorreservada-articulo-final.pdf"
 REVIEWER_NAME = ("Rafael", "Revisor Reservado")
@@ -83,6 +86,23 @@ FORBIDDEN_KEYS = (
     "/AA",
     "/Launch",
 )
+INSTITUTIONAL_EMAIL = re.compile(
+    r"[a-z0-9._-]+@unl\.edu\.ec(?![a-z0-9_-]|\.[a-z0-9])", re.IGNORECASE
+)
+
+
+def foreign_institutional_emails(text: str, allowed: Iterable[str] = ()) -> set[str]:
+    found = {email.lower() for email in INSTITUTIONAL_EMAIL.findall(text)}
+    return found - {email.lower() for email in allowed}
+
+
+def allowed_author_emails(author: User) -> set[str]:
+    roster = ManuscriptAuthor.objects.filter(manuscript__created_by=author)
+    return {author.email, *roster.values_list("email", flat=True)}
+
+
+def account_identity_tokens(user: User) -> tuple[str, str, str]:
+    return user.email, user.email.partition("@")[0], user.username
 
 
 def forbidden_features(path: Path) -> set[str]:
@@ -150,13 +170,14 @@ class Cycle:
 
     owner: object
     reviewer: object
+    second_reviewer: object
     admin: object
     manuscript: object
     assignment: object
     incident: object
     document: object
     reviewer_texts: list[str] = field(default_factory=list)
-    author_texts: list[str] = field(default_factory=list)
+    author_texts: dict[str, str] = field(default_factory=dict)
     events: list[tuple[str, dict]] = field(default_factory=list)
 
 
@@ -165,6 +186,7 @@ def cycle(media_root, submit, django_capture_on_commit_callbacks) -> Cycle:
     owner = actor("AUTHOR", first_name=OWNER_NAME[0], last_name=OWNER_NAME[1])
     reviewer = make_reviewer(first_name=REVIEWER_NAME[0], last_name=REVIEWER_NAME[1])
     admin = actor("ADMIN", first_name="Adriana", last_name="Administradora")
+    actor("AUTHOR", email=COAUTHOR_EMAIL, username=COAUTHOR_USERNAME)
     # Segundo revisor de la misma carrera: el motor lo asigna al cupo 2.
     second_reviewer = make_reviewer(first_name="Sergio", last_name="Segundo Revisor", ranking_score=90)
     events: list[tuple[str, dict]] = []
@@ -181,7 +203,7 @@ def cycle(media_root, submit, django_capture_on_commit_callbacks) -> Cycle:
             return call()
 
     reviewer_texts: list[str] = []
-    author_texts: list[str] = []
+    author_texts: dict[str, str] = {}
 
     def reviewer_gets(response, *statuses: int):
         assert response.status_code in statuses, response.content
@@ -300,11 +322,12 @@ def cycle(media_root, submit, django_capture_on_commit_callbacks) -> Cycle:
         ):
             response = author_client.get(url)
             assert response.status_code == 200, url
-            author_texts.append(response.content.decode() + str(response.headers))
+            author_texts[url] = response.content.decode() + str(response.headers)
 
     return Cycle(
         owner=owner,
         reviewer=reviewer,
+        second_reviewer=second_reviewer,
         admin=admin,
         manuscript=manuscript,
         assignment=assignment,
@@ -328,10 +351,12 @@ class TestReviewerNeverSeesAuthorship:
         secrets = [
             *OWNER_NAME,
             cycle.owner.get_full_name(),
-            cycle.owner.email,
+            *account_identity_tokens(cycle.owner),
             cycle.owner.institutional_id,
             COAUTHOR_NAME,
             COAUTHOR_EMAIL,
+            COAUTHOR_EMAIL.partition("@")[0],
+            COAUTHOR_USERNAME,
             COAUTHOR_AFFILIATION,
             "Universidad Nacional de Loja",
             ORIGINAL_FILENAME,
@@ -354,6 +379,7 @@ class TestReviewerNeverSeesAuthorship:
         text = "\n".join(cycle.reviewer_texts).lower()
 
         assert len(cycle.reviewer_texts) >= 10
+        assert not foreign_institutional_emails(text, (cycle.reviewer.email,))
         for secret in secrets:
             assert secret.lower() not in text, secret
 
@@ -466,7 +492,6 @@ class TestAuthorNeverSeesTheReviewer:
         secrets = [
             *REVIEWER_NAME,
             cycle.reviewer.get_full_name(),
-            cycle.reviewer.email,
             cycle.reviewer.institutional_id,
             str(cycle.reviewer.pk),
             str(cycle.assignment.pk),
@@ -479,16 +504,23 @@ class TestAuthorNeverSeesTheReviewer:
             "academic_writing",
             "IDENTITY_LEAK",
         ]
-        text = "\n".join(cycle.author_texts).lower()
+        for reviewer in (cycle.reviewer, cycle.second_reviewer):
+            secrets.extend(account_identity_tokens(reviewer))
+        allowed = allowed_author_emails(cycle.owner)
+        for url, response_text in cycle.author_texts.items():
+            foreign = foreign_institutional_emails(response_text, allowed)
+            assert not foreign, (url, foreign)
 
+        text = "\n".join(cycle.author_texts.values()).lower()
         for secret in secrets:
             assert secret.lower() not in text, secret
 
     def test_the_author_does_read_what_is_theirs(self, cycle) -> None:
         """The allowed feedback arrives: comments for the author and the observations."""
-        text = "\n".join(cycle.author_texts)
+        text = "\n".join(cycle.author_texts.values())
 
         assert "Aclare la metodología." in text
+        assert COAUTHOR_EMAIL in cycle.author_texts[manuscript_url(cycle.manuscript)]
         assert CONSENSUS_OBSERVATIONS in text
         assert "Revisor 1" in text and "Revisor 2" in text
         assert "CHANGES_REQUESTED" in text
@@ -581,20 +613,37 @@ class TestThreeReviewers:
         client = client_for(third)
         mine = tie.assignment_of(third)
 
-        texts = [
-            client.get(f"{REVIEWER_BASE}assignments/").content.decode(),
-            client.get(f"{REVIEWER_BASE}assignments/{mine.pk}/").content.decode(),
-            client.get(f"{REVIEWER_BASE}assignments/{mine.pk}/evaluation/").content.decode(),
-            client.get(f"{REVIEWER_BASE}evaluations/").content.decode(),
-        ]
-        blob = "\n".join(texts)
-
-        assert "ACEPTAR del primero" not in blob and "no alcanza el nivel esperado" not in blob
-        for other in tie.reviewers[:2]:
-            assert other.email not in blob and str(other.pk) not in blob
+        secrets = ["ACEPTAR del primero", "no alcanza el nivel esperado"]
+        for other in (tie.author, *tie.reviewers[:2]):
+            secrets.extend((*account_identity_tokens(other), str(other.pk)))
+        for url in (
+            f"{REVIEWER_BASE}assignments/",
+            f"{REVIEWER_BASE}assignments/{mine.pk}/",
+            f"{REVIEWER_BASE}assignments/{mine.pk}/evaluation/",
+            f"{REVIEWER_BASE}evaluations/",
+        ):
+            response = client.get(url)
+            assert response.status_code == 200, url
+            blob = response.content.decode().lower()
+            assert not foreign_institutional_emails(blob, (third.email,)), url
+            for secret in secrets:
+                assert secret.lower() not in blob, (url, secret)
         for first_assignment in (a for a in tie.assignments if a.slot in (1, 2)):
             assert client.get(f"{REVIEWER_BASE}assignments/{first_assignment.pk}/").status_code == 404
             assert client.get(f"{REVIEWER_BASE}assignments/{first_assignment.pk}/evaluation/").status_code == 404
+
+    def test_the_author_cannot_identify_any_reviewer_during_the_tie_break(self, tie) -> None:
+        client = client_for(tie.author)
+        detail_url = manuscript_url(tie.manuscript)
+        allowed = allowed_author_emails(tie.author)
+        for url in (detail_url, f"{detail_url}history/", "/api/v1/notifications/"):
+            response = client.get(url)
+            assert response.status_code == 200, url
+            text = response.content.decode().lower()
+            assert not foreign_institutional_emails(text, allowed), url
+            for reviewer in tie.reviewers:
+                for secret in account_identity_tokens(reviewer):
+                    assert secret.lower() not in text, (url, secret)
 
     def test_the_tie_break_notice_to_the_author_carries_no_opinions(self, tie) -> None:
         from apps.notifications.models import Notification
