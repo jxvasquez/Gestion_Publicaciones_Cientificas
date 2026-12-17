@@ -42,7 +42,7 @@ from apps.users.services.dashboard import build_dashboard
 from config.exceptions import DomainError, ErrorCode
 from config.middleware import get_request_id
 from config.openapi import error_response
-from config.request_context import client_ip
+from config.request_context import client_ip, trusted_client_ip
 
 
 def _set_refresh_cookie(response: Response, raw_refresh: str) -> None:
@@ -73,29 +73,28 @@ def _clear_refresh_cookie(response: Response) -> None:
         summary="Iniciar sesión",
         description=(
             "Abre la sesión con el correo institucional @unl.edu.ec y la contraseña. "
-            "El Administrador también puede usar su nombre de usuario. Devuelve el token de "
+            "El Administrador también puede usar su nombre de usuario si "
+            "`ADMIN_ALLOW_USERNAME_LOGIN` está habilitada. Devuelve el token de "
             "acceso en `data.access` y deja el de renovación en la cookie `gpc_refresh` "
             "(`HttpOnly`, `SameSite=Strict`). Toda falla de credenciales responde lo mismo "
-            "(`AUTH_INVALID`) para no revelar qué cuentas existen. Cinco fallos en quince "
-            "minutos bloquean el identificador (`AUTH_LOCKED`, con `Retry-After`)."
+            "(`AUTH_INVALID`) para no revelar qué cuentas existen. Con `@`, el límite es de "
+            "cinco fallos por identificador en quince minutos. Sin `@`, en treinta minutos "
+            "el límite es de tres fallos por identificador o diez desde la misma IP de "
+            "confianza entre todos los identificadores sin `@`. El bloqueo se comprueba antes "
+            "de validar la contraseña y devuelve `AUTH_LOCKED` con `Retry-After`."
         ),
         request=LoginSerializer,
         responses={
             200: SessionSerializer,
             401: error_response("Credenciales inválidas (AUTH_INVALID)."),
-            429: error_response("Identificador bloqueado temporalmente (AUTH_LOCKED)."),
+            429: error_response("Acceso bloqueado temporalmente por identificador o IP (AUTH_LOCKED)."),
             503: error_response("La auditoría no está disponible (AUDIT_UNAVAILABLE)."),
         },
         auth=[],
     ),
 )
 class LoginView(APIView):
-    """``POST /api/v1/auth/login/``: validate credentials, open the session.
-
-    The full flow lives in the service (TSK-20): rate limit of five
-    failures per identifier in fifteen minutes, generic answer for every
-    credential failure and audit of success, failure and block.
-    """
+    """Valida las credenciales en el servicio, que aplica los límites y audita el intento."""
 
     # Sin clases de autenticación: un Authorization viejo o vencido nunca
     # debe impedir iniciar sesión.
@@ -110,6 +109,7 @@ class LoginView(APIView):
             serializer.validated_data["identifier"],
             serializer.validated_data["password"],
             ip_address=client_ip(request),
+            limiter_ip=trusted_client_ip(request),
             user_agent=(request.META.get("HTTP_USER_AGENT") or "")[:300] or None,
             request_id=get_request_id(request),
         )

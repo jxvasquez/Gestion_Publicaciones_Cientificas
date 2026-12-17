@@ -96,6 +96,23 @@ def login_client(identifier: str, password: str = PASSWORD):
     return client, response
 
 
+def assert_generic_rejection(response, reference):
+    assert response.status_code == reference.status_code == 401
+    assert response.json()["error"]["code"] == "AUTH_INVALID"
+    assert response.json()["error"]["message"] == GENERIC_AUTH_MESSAGE
+
+    body = json.loads(response.content)
+    reference_body = json.loads(reference.content)
+    assert body["meta"].pop("request_id") == response["X-Request-ID"]
+    assert reference_body["meta"].pop("request_id") == reference["X-Request-ID"]
+    assert body == reference_body
+    assert {
+        name: value for name, value in response.items() if name.lower() != "x-request-id"
+    } == {
+        name: value for name, value in reference.items() if name.lower() != "x-request-id"
+    }
+
+
 def decode_payload(token: str) -> dict:
     """Decode the payload of a JWT without verifying the signature."""
     segment = token.split(".")[1]
@@ -192,20 +209,7 @@ class TestLogin:
         assert event.details["identifier"] == normalized
 
         reference = login_attempt(APIClient(), "a.lopez@unl.edu.ec", WRONG_PASSWORD)
-        assert reference.status_code == 401
-        assert response.json()["error"]["code"] == "AUTH_INVALID"
-        assert response.json()["error"]["message"] == GENERIC_AUTH_MESSAGE
-
-        body = json.loads(response.content)
-        reference_body = json.loads(reference.content)
-        assert body["meta"].pop("request_id") == response["X-Request-ID"]
-        assert reference_body["meta"].pop("request_id") == reference["X-Request-ID"]
-        assert body == reference_body
-        assert {
-            name: value for name, value in response.items() if name.lower() != "x-request-id"
-        } == {
-            name: value for name, value in reference.items() if name.lower() != "x-request-id"
-        }
+        assert_generic_rejection(response, reference)
 
     @pytest.mark.parametrize("identifier,password,expected_status", DECISION_CASES)
     def test_login_cost_by_identifier(self, identifier, password, expected_status) -> None:
@@ -241,15 +245,72 @@ class TestLogin:
 
         measure_login(user, user.email, PASSWORD, 401, real_check=False)
 
-    @pytest.mark.parametrize("active,password,expected_status", [
-        (True, PASSWORD, 200),
-        (True, WRONG_PASSWORD, 401),
-        (False, PASSWORD, 401),
-    ])
-    def test_admin_username_login_cost(self, active, password, expected_status) -> None:
-        user = assign_roles(make_user(is_active=active), "ADMIN")
+    @pytest.mark.parametrize("allowed", [True, False])
+    def test_admin_login_methods_follow_setting(self, allowed) -> None:
+        user = assign_roles(make_user(), "ADMIN")
+        with override_settings(ADMIN_ALLOW_USERNAME_LOGIN=allowed):
+            _, email_response = login_client(user.email)
+            assert email_response.json()["roles"] == ["ADMIN"]
 
-        measure_login(user, user.username.upper(), password, expected_status, real_check=active)
+            response = login_attempt(APIClient(), f"  {user.username.upper()}  ")
+            if allowed:
+                assert response.status_code == 200
+                assert response.json()["user"]["id"] == str(user.id)
+            else:
+                reference = login_attempt(APIClient(), user.email, WRONG_PASSWORD)
+                assert_generic_rejection(response, reference)
+
+    @override_settings(ADMIN_ALLOW_USERNAME_LOGIN=True)
+    @pytest.mark.parametrize("retired", ["assignment", "role"])
+    def test_admin_author_username_login_rereads_active_roles(self, retired) -> None:
+        user = assign_roles(make_user(), "ADMIN", "AUTHOR")
+        _, response = login_client(user.username)
+        assert set(response.json()["roles"]) == {"ADMIN", "AUTHOR"}
+        if retired == "assignment":
+            UserRole.objects.filter(user=user, role__code="ADMIN").update(
+                is_active=False, revoked_at=timezone.now()
+            )
+        else:
+            Role.objects.filter(code="ADMIN").update(is_active=False)
+        response = login_attempt(APIClient(), user.username)
+        reference = login_attempt(APIClient(), user.email, WRONG_PASSWORD)
+        assert_generic_rejection(response, reference)
+
+    @pytest.mark.parametrize("allowed,active,role_state,password,expected_status", [
+        (True, True, "active", PASSWORD, 200),
+        (True, True, "active", WRONG_PASSWORD, 401),
+        (True, False, "active", PASSWORD, 401),
+        (True, True, "assignment_retired", PASSWORD, 401),
+        (True, True, "role_inactive", PASSWORD, 401),
+        (False, True, "active", PASSWORD, 401),
+        (False, True, "active", WRONG_PASSWORD, 401),
+    ])
+    @pytest.mark.parametrize("legacy", [False, True])
+    def test_admin_username_login_cost(
+        self, allowed, active, role_state, password, expected_status, legacy
+    ) -> None:
+        user = assign_roles(make_user(is_active=active), "ADMIN", "AUTHOR")
+        if role_state == "assignment_retired":
+            UserRole.objects.filter(user=user, role__code="ADMIN").update(
+                is_active=False, revoked_at=timezone.now()
+            )
+        if role_state == "role_inactive":
+            Role.objects.filter(code="ADMIN").update(is_active=False)
+        if legacy:
+            user.password = make_password(PASSWORD, hasher=LegacyPBKDF2PasswordHasher())
+            user.save(update_fields=["password"])
+
+        with override_settings(ADMIN_ALLOW_USERNAME_LOGIN=allowed):
+            measure_login(
+                user, user.username.upper(), password, expected_status,
+                real_check=allowed and active and role_state == "active",
+            )
+
+    @pytest.mark.parametrize("allowed", [True, False])
+    def test_admin_email_login_cost(self, allowed) -> None:
+        user = assign_roles(make_user(), "ADMIN")
+        with override_settings(ADMIN_ALLOW_USERNAME_LOGIN=allowed):
+            measure_login(user, user.email, PASSWORD, 200, real_check=True)
 
     def test_invalid_inactive_and_unknown_answer_the_same_generic_message(self) -> None:
         active = make_user()

@@ -151,6 +151,7 @@ const DETAIL_LABELS: Readonly<Record<string, string>> = {
   due_at: 'Plazo',
   is_active: 'Activo',
   lock_version: 'Versión de bloqueo',
+  login_method: 'Método de acceso',
   manuscript_id: 'Manuscrito',
   previous_status: 'Estado anterior',
   report_type: 'Tipo de reporte',
@@ -159,6 +160,13 @@ const DETAIL_LABELS: Readonly<Record<string, string>> = {
   status: 'Estado',
   verdict_id: 'Veredicto',
   version_number: 'Versión',
+};
+
+const DETAIL_VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  login_method: {
+    institutional_email: 'Correo institucional',
+    username_breakglass: 'Usuario (acceso de emergencia)',
+  },
 };
 
 export const DECISION_LABELS: Readonly<Record<string, string>> = {
@@ -180,13 +188,19 @@ export function detailLabel(key: string): string {
   return DETAIL_LABELS[key] ?? key;
 }
 
-/** Valor de `details` listo para mostrar: booleanos en español y vacío como guion. */
-export function detailValue(value: string | number | boolean | null): string {
+/** Valor de `details` listo para mostrar según su clave y tipo. */
+export function detailValue(value: string | number | boolean | null, key?: string): string {
   if (value === null || value === '') {
     return '—';
   }
   if (typeof value === 'boolean') {
     return value ? 'Sí' : 'No';
+  }
+  if (key && Object.hasOwn(DETAIL_VALUE_LABELS, key)) {
+    const labels = DETAIL_VALUE_LABELS[key];
+    if (typeof value === 'string' && Object.hasOwn(labels, value)) {
+      return labels[value];
+    }
   }
   return String(value);
 }

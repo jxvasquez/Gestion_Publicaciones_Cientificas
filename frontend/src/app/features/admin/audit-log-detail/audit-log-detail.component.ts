@@ -122,7 +122,7 @@ export class AuditLogDetailComponent {
   }
 
   protected value(key: string): string {
-    return detailValue(this.event()?.details[key] ?? null);
+    return detailValue(this.event()?.details[key] ?? null, key);
   }
 
   protected decision(code: string): string {

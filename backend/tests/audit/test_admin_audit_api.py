@@ -255,14 +255,18 @@ class TestListing:
 
 class TestDetail:
     def test_detail_returns_the_event_by_its_public_id(self, client) -> None:
-        entry = record(request_id="rid-77", details={"status": "ACTIVE"})
+        entry = record(request_id="rid-77", details={
+            "status": "ACTIVE",
+            "login_method": "institutional_email",
+            "identifier": "ana.lopez@unl.edu.ec",
+        })
 
         body = client.get(f"{LIST_URL}{entry.event_id}/").json()
 
         assert body["id"] == str(entry.event_id)
         assert body["entry_hash"] == entry.entry_hash
         assert body["request_id"] == "rid-77"
-        assert body["details"] == {"status": "ACTIVE"}
+        assert body["details"] == {"status": "ACTIVE", "login_method": "institutional_email"}
 
     def test_unknown_event_answers_404_and_is_not_audited(self, client) -> None:
         assert client.get(f"{LIST_URL}{uuid4()}/").status_code == 404

@@ -127,29 +127,29 @@ description: "Tareas de implementación de la autenticación por correo instituc
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T026 [P] [US2] Ampliar `backend/tests/users/test_auth.py` con las filas de la tabla de decisión que dependen de la variable, con `override_settings(ADMIN_ALLOW_USERNAME_LOGIN=...)`:
+- [x] T026 [P] [US2] Ampliar `backend/tests/users/test_auth.py` con las filas de la tabla de decisión que dependen de la variable, con `override_settings(ADMIN_ALLOW_USERNAME_LOGIN=...)`:
   - `ADMIN` por correo da `200` con la variable en cualquier valor.
   - Por `username` da `200` con `True` y el `401` genérico con `False`.
   - Una cuenta `ADMIN`–`AUTHOR` entra por `username`.
   - Un `ADMIN` con el rol retirado o inactivo recibe el `401` genérico.
   - La prueba de costo de T019 incluye estas filas.
-- [ ] T027 [P] [US2] Ampliar `backend/tests/users/test_rate_limit.py` con el reloj congelado:
+- [x] T027 [P] [US2] Ampliar `backend/tests/users/test_rate_limit.py` con el reloj congelado:
   - Tres fallos del mismo `username` en 30 minutos bloquean el cuarto con `429`, `AUTH_LOCKED` y `Retry-After` correcto, exista o no la cuenta.
   - Diez fallos sin `@` desde la misma `X-Real-IP`, con identificadores distintos, bloquean el siguiente sin `@`, pero no un correo desde esa IP.
   - Variar `X-Forwarded-For` no evade el bloqueo por IP y falsificar la IP de otro no lo provoca.
   - Los bloqueos caducan solos y los intentos bloqueados no los prolongan.
   - El límite de correos sigue en cinco fallos en quince minutos.
   - `LoginAttempt.ip_address` guarda la IP de confianza.
-- [ ] T028 [P] [US2] Ampliar `backend/tests/users/test_rate_limit.py::test_success_failure_and_block_are_audited_with_ip_and_result` y `backend/tests/audit/test_auth_flow_chain.py`. `details["login_method"]` es `institutional_email` o `username_breakglass` en `SUCCESS`, `FAILURE` y `DENIED`, sin contraseña, y la auditoría conserva `client_ip()`. En `backend/tests/audit/test_admin_audit_api.py`, el detalle de un `LOGIN` incluye `login_method` y no `identifier`.
-- [ ] T029 [P] [US2] Actualizar `frontend/src/app/core/models/audit.model.spec.ts` y `frontend/src/app/features/admin/audit-log-detail/audit-log-detail.component.spec.ts`. `login_method` se rotula «Método de acceso» con los valores «Correo institucional» y «Usuario (acceso de emergencia)». Un valor desconocido se muestra tal cual y las demás claves no cambian.
-- [ ] T030 [P] [US2] Agregar a `frontend/e2e/01-sesion.e2e.ts` la entrada del Administrador por su `username` (parte local de `ACCOUNTS.admin.email`) y comprobar en la auditoría, filtrando la acción `LOGIN`, que el evento más reciente muestra «Usuario (acceso de emergencia)». Usar navegación interna (`filterAudit`) para no perder la sesión (HANDOFF, TSK-91).
+- [x] T028 [P] [US2] Ampliar `backend/tests/users/test_rate_limit.py::test_success_failure_and_block_are_audited_with_ip_and_result` y `backend/tests/audit/test_auth_flow_chain.py`. `details["login_method"]` es `institutional_email` o `username_breakglass` en `SUCCESS`, `FAILURE` y `DENIED`, sin contraseña, y la auditoría conserva `client_ip()`. En `backend/tests/audit/test_admin_audit_api.py`, el detalle de un `LOGIN` incluye `login_method` y no `identifier`.
+- [x] T029 [P] [US2] Actualizar `frontend/src/app/core/models/audit.model.spec.ts` y `frontend/src/app/features/admin/audit-log-detail/audit-log-detail.component.spec.ts`. `login_method` se rotula «Método de acceso» con los valores «Correo institucional» y «Usuario (acceso de emergencia)». Un valor desconocido se muestra tal cual y las demás claves no cambian.
+- [x] T030 [P] [US2] Agregar a `frontend/e2e/01-sesion.e2e.ts` la entrada del Administrador por su `username` (parte local de `ACCOUNTS.admin.email`) y comprobar en la auditoría, filtrando la acción `LOGIN`, que el evento más reciente muestra «Usuario (acceso de emergencia)». Usar navegación interna (`filterAudit`) para no perder la sesión (HANDOFF, TSK-91).
 
 ### Implementation for User Story 2
 
-- [ ] T031 [US2] Condicionar la rama de `username` de `authenticate_by_identifier()` a `settings.ADMIN_ALLOW_USERNAME_LOGIN` en `backend/apps/users/services/auth.py`, después de la consulta y con el hash fantasma, según R-07.
-- [ ] T032 [US2] Reescribir `lockout_remaining_seconds()` en `backend/apps/users/services/auth.py` con las reglas de la tabla «Límites de intentos» de [plan.md](plan.md#límites-de-intentos) y sus constantes. Agregar el parámetro `limiter_ip` a `login()` y guardarlo en `LoginAttempt.ip_address`. En `backend/apps/users/views.py`, pasar `limiter_ip=trusted_client_ip(request)` y conservar `ip_address=client_ip(request)` para la auditoría. Actualizar la descripción OpenAPI de los límites y regenerar `docs-site/api/openapi.yaml`.
-- [ ] T033 [US2] Agregar `login_method` a `details` en los tres eventos `LOGIN` de `backend/apps/users/services/auth.py` y a `DETAILS_ALLOWLIST` de `backend/apps/audit/serializers.py`.
-- [ ] T034 [US2] Agregar `login_method` a `DETAIL_LABELS` y el mapa `DETAIL_VALUE_LABELS` a `frontend/src/app/core/models/audit.model.ts`, extender `detailValue(value, key?)` y pasar la clave desde `audit-log-detail.component.ts`.
+- [x] T031 [US2] Condicionar la rama de `username` de `authenticate_by_identifier()` a `settings.ADMIN_ALLOW_USERNAME_LOGIN` en `backend/apps/users/services/auth.py`, después de la consulta y con el hash fantasma, según R-07.
+- [x] T032 [US2] Reescribir `lockout_remaining_seconds()` en `backend/apps/users/services/auth.py` con las reglas de la tabla «Límites de intentos» de [plan.md](plan.md#límites-de-intentos) y sus constantes. Agregar el parámetro `limiter_ip` a `login()` y guardarlo en `LoginAttempt.ip_address`. En `backend/apps/users/views.py`, pasar `limiter_ip=trusted_client_ip(request)` y conservar `ip_address=client_ip(request)` para la auditoría. Actualizar la descripción OpenAPI de los límites y regenerar `docs-site/api/openapi.yaml`.
+- [x] T033 [US2] Agregar `login_method` a `details` en los tres eventos `LOGIN` de `backend/apps/users/services/auth.py` y a `DETAILS_ALLOWLIST` de `backend/apps/audit/serializers.py`.
+- [x] T034 [US2] Agregar `login_method` a `DETAIL_LABELS` y el mapa `DETAIL_VALUE_LABELS` a `frontend/src/app/core/models/audit.model.ts`, extender `detailValue(value, key?)` y pasar la clave desde `audit-log-detail.component.ts`.
 
 **Checkpoint**: el Administrador entra por correo o, si la variable lo permite, por `username`. Los límites estrictos y la auditoría funcionan. US1 y US2 forman el acceso publicable.
 
@@ -590,7 +590,53 @@ docker compose run --rm --no-deps -e API_DOCS_ENABLED=1 -v "$PWD/backend:/app" b
 
 ### Acceso del Administrador, límites y auditoría (US2, T026 a T034)
 
-*Pendiente.*
+#### Pruebas antes de la implementación
+
+Se ejecutaron las pruebas de backend en PostgreSQL 16 en un proyecto temporal de Docker Compose, con el código montado y `API_DOCS_ENABLED=1`. Las corridas preparatorias permitieron corregir la inicialización de PostgreSQL, la configuración de las pruebas con el reloj congelado y la comparación del sobre JSON en bruto. La corrida roja final dio 22 OK, 18 fallos y 106 casos descartados en 29,95 s de pytest y 56,60 s en total.
+
+```bash
+python -m pytest -q -p no:cacheprovider --tb=line \
+  tests/users/test_auth.py tests/users/test_rate_limit.py \
+  tests/audit/test_auth_flow_chain.py tests/audit/test_admin_audit_api.py \
+  -k 'admin_login_methods or admin_author_username or admin_username_login_cost or admin_email_login_cost or test_rate_limit or login_method_is_chained or detail_returns_the_event'
+```
+
+| Tarea | Fallos | Motivo |
+| --- | ---: | --- |
+| T026 | 5 | Con la variable apagada, la contraseña correcta devolvía `200` y la incorrecta llamaba a `User.check_password()`, tanto con el hash vigente como con el heredado. |
+| T027 | 8 | Faltaban los bloqueos nuevos y el cálculo del vencimiento conjunto. `LoginAttempt` guardaba la primera dirección de `X-Forwarded-For` aun sin IP de confianza. |
+| T028 | 5 | Los eventos persistidos omitían `login_method` y el detalle de auditoría descartaba esa clave. |
+
+| Tarea | Comando | Resultado |
+| --- | --- | --- |
+| T029 | En `frontend/`, `TZ=UTC npx ng test --watch=false --include src/app/core/models/audit.model.spec.ts --include src/app/features/admin/audit-log-detail/audit-log-detail.component.spec.ts` | La compilación dio cuatro errores `TS2554` porque `detailValue()` solo aceptaba el valor. Angular tardó 2,09 s y el comando, 3,08 s. |
+| T029 | En `frontend/`, `TZ=UTC npx ng test --watch=false --include src/app/features/admin/audit-log-detail/audit-log-detail.component.spec.ts` | 26 OK y 3 fallos en 2,09 s de Vitest y 5,32 s en total. El detalle mostraba `login_method` como rótulo y los códigos conocidos sin traducir. |
+| T030 | `./scripts/e2e.sh 01-sesion.e2e.ts` | 9 OK y 1 fallo en 25,4 s de Playwright y 83,07 s en total. El Administrador inició sesión por usuario y abrió el último `LOGIN`. El detalle carecía de «Método de acceso». |
+
+#### Implementación y checkpoint
+
+- Se evalúa `ADMIN_ALLOW_USERNAME_LOGIN` después de la consulta del usuario con el rol `ADMIN` activo. La admisión previa dirige todo rechazo de esa rama con la variable apagada al hash fantasma.
+- Las reglas aplicables comparten el mismo instante de referencia para calcular `Retry-After`. Si coinciden dos bloqueos, se devuelve el mayor tiempo restante. `LoginAttempt` guarda la IP de `trusted_client_ip()` y los eventos de auditoría reciben la de `client_ip()`.
+- Los tres resultados de `LOGIN` guardan `login_method`. El detalle muestra su rótulo y valor en español y sigue ocultando `identifier`.
+- Se regeneró `docs-site/api/openapi.yaml`, artefacto local que el repositorio excluye de Git.
+
+Las pruebas del backend se ejecutaron en un proyecto temporal de Docker Compose con PostgreSQL 16, `API_DOCS_ENABLED=1` y `backend/` montado en `/app`.
+
+```bash
+python -m pytest -q -p no:cacheprovider --tb=line tests/users tests/audit tests/test_openapi.py
+```
+
+| Comprobación | Resultado |
+| --- | --- |
+| `pytest` en Docker Compose, con el comando anterior y `API_DOCS_ENABLED=1` | 290 OK y 0 fallos en 114,57 s de pytest y 2 min 17,02 s en total. Se repitieron los 10 avisos de obsolescencia de `factory_boy` del checkpoint anterior. |
+| `PYTHONPATH=/tmp/gpc-us1-django-5.2.20 PYTHON="$PWD/backend/.venv/bin/python" ./scripts/build_docs_api.sh` | OpenAPI generado y validado sin avisos en 0,81 s. |
+| En `frontend/`, `TZ=UTC npx ng test --watch=false` | 1 384 OK en 81 archivos, 0 fallos. Vitest tardó 9,76 s y el comando completo, 19,92 s. |
+| En `frontend/`, `npx tsc -p tsconfig.app.json --noEmit` | Correcto en 2,10 s. |
+| En `frontend/`, `npx tsc -p tsconfig.spec.json --noEmit` | Correcto en 4,39 s. |
+| En `frontend/`, `npx tsc -p e2e/tsconfig.json` | Correcto en 3,04 s. |
+| `./scripts/e2e.sh` desde un stack nuevo | 70 OK y 0 fallos. Sesión 10/10. Playwright informó 4,3 min y el comando completo tardó 5 min 18,15 s. |
+
+Sin discrepancias con el plan ni tareas pendientes en la fase 4.
 
 ### Doble ciego (US3, T035 a T040)
 

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { read } from './support/contrast';
 import { ACCOUNTS, PASSWORD } from './support/env';
-import { loginUi, logoutUi } from './support/ui';
+import { filterAudit, loginUi, logoutUi } from './support/ui';
 
 /** Flujo 1: login de una persona con dos roles; el panel muestra ambas secciones a la vez. */
 test.describe('Flujo 1 — sesión y panel multirrol', () => {
@@ -44,6 +44,26 @@ test.describe('Flujo 1 — sesión y panel multirrol', () => {
       await page.goto(gone);
       await expect(page.getByRole('heading', { name: /Acceso denegado|no encontrada|No encontrado/i }).first()).toBeVisible();
     }
+  });
+
+  test('el acceso de emergencia del Administrador aparece en la auditoría', async ({ page }) => {
+    const username = ACCOUNTS.admin.email.split('@')[0];
+    await page.goto('/login');
+    await page.getByLabel('Correo institucional').fill(username);
+    await page.getByLabel('Contraseña').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Ingresar' }).click();
+    await expect(page).toHaveURL(/\/app\/dashboard$/);
+
+    await page.getByRole('navigation', { name: 'Navegación principal' })
+      .getByRole('link', { name: 'Auditoría' }).click();
+    await filterAudit(page, 'LOGIN', '');
+    await expect(page).toHaveURL(/[?&]action=LOGIN(?:&|$)/);
+    await page.getByRole('link', { name: 'Ver detalle del evento LOGIN' }).first().click();
+
+    const details = page.locator('dl[aria-label="Datos del evento"]');
+    await expect(details.getByText('Método de acceso', { exact: true })).toBeVisible();
+    await expect(details.getByText('Usuario (acceso de emergencia)', { exact: true })).toBeVisible();
+    await expect(details).not.toContainText(username);
   });
 
   for (const scheme of ['light', 'dark'] as const) {

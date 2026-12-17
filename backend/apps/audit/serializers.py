@@ -35,6 +35,7 @@ DETAILS_ALLOWLIST = frozenset(
         "due_at",
         "is_active",
         "lock_version",
+        "login_method",
         "manuscript_id",
         "previous_status",
         "report_type",
