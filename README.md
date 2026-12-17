@@ -226,7 +226,7 @@ Sin `--password` genera una contraseña aleatoria y la muestra **una sola vez**.
 docker compose exec -e ALLOW_DEV_USERS=1 backend python manage.py seed_dev_users
 ```
 
-Crea siete cuentas con carreras de ejemplo y la contraseña `Gpc-dev-2026` (cámbiala con `--password`). Inicia sesión con el correo que imprime la tabla: `ana.autora@unl.edu.ec`, `andres.autor@unl.edu.ec`, `rosa.revisora@unl.edu.ec`, `ramiro.revisor@unl.edu.ec`, `rebeca.revisora@unl.edu.ec`, `adriana.administradora@unl.edu.ec` y `elena.autora@unl.edu.ec` (Autor y Revisor).
+Crea siete cuentas con carreras de ejemplo y la contraseña `Gpc-dev-2026` (cámbiala con `--password`). Inicia sesión con el correo que imprime la tabla: `lucia.autora@unl.edu.ec`, `andres.autor@unl.edu.ec`, `raquel.revisora@unl.edu.ec`, `ramiro.revisor@unl.edu.ec`, `rebeca.revisora@unl.edu.ec`, `alicia.administradora@unl.edu.ec` y `elena.autora@unl.edu.ec` (Autor y Revisor).
 
 **Solo para desarrollo.** El comando exige `ALLOW_DEV_USERS=1` en el contenedor de producción. Repetirlo restablece las contraseñas sin duplicar cuentas.
 

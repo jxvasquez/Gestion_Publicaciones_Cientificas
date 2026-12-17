@@ -313,7 +313,7 @@ class TestSeedDevUsers:
             out = StringIO()
             call_command("seed_dev_users", stdout=out)
             legacy.refresh_from_db()
-            assert (legacy.email, legacy.username) == ("ana.autora@unl.edu.ec", "ana.autora")
+            assert (legacy.email, legacy.username) == ("lucia.autora@unl.edu.ec", "lucia.autora")
             assert dict(User.objects.values_list("institutional_id", "email")) == expected
             assert "Correo (inicia sesión)" in out.getvalue()
 

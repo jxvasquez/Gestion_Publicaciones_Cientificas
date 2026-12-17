@@ -151,9 +151,9 @@ Contraseña de todas: `Gpc-dev-2026`.
 
 | Correo institucional | Rol |
 |---|---|
-| `ana.autora@unl.edu.ec`, `andres.autor@unl.edu.ec` | Autor |
-| `rosa.revisora@unl.edu.ec`, `ramiro.revisor@unl.edu.ec`, `rebeca.revisora@unl.edu.ec` | Revisor |
-| `adriana.administradora@unl.edu.ec` | Administrador |
+| `lucia.autora@unl.edu.ec`, `andres.autor@unl.edu.ec` | Autor |
+| `raquel.revisora@unl.edu.ec`, `ramiro.revisor@unl.edu.ec`, `rebeca.revisora@unl.edu.ec` | Revisor |
+| `alicia.administradora@unl.edu.ec` | Administrador |
 | `elena.autora@unl.edu.ec` | Autor y Revisor a la vez |
 
 Repetir el comando restablece las contraseñas sin duplicar cuentas. Para una cuenta propia en desarrollo también sirve `create_user` (`docker compose exec backend python manage.py create_user <identificador> --first-name <N> --last-name <A> --email <correo> --role AUTHOR`).
