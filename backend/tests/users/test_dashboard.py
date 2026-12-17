@@ -48,7 +48,7 @@ def assign_roles(user: User, *codes: str) -> User:
     return user
 
 
-def login(identifier: str = "INST-1001", password: str = PASSWORD):
+def login(identifier: str, password: str = PASSWORD):
     """Log in through the real endpoint and return the access token."""
     client = APIClient()
     response = client.post(
@@ -61,8 +61,8 @@ def login(identifier: str = "INST-1001", password: str = PASSWORD):
 class TestUnifiedDashboard:
 
     def test_sections_appear_only_for_active_roles(self) -> None:
-        assign_roles(make_user(), "REVIEWER")
-        client, access = login()
+        user = assign_roles(make_user(), "REVIEWER")
+        client, access = login(user.email)
 
         body = client.get(DASHBOARD_URL, HTTP_AUTHORIZATION=f"Bearer {access}").json()
 
@@ -71,8 +71,8 @@ class TestUnifiedDashboard:
         assert set(body["sections"]) == {"reviewer"}
 
     def test_roleless_user_receives_an_explicitly_empty_panel(self) -> None:
-        make_user()  # cuenta autenticada, cero roles activos
-        client, access = login()
+        user = make_user()  # cuenta autenticada, cero roles activos
+        client, access = login(user.email)
 
         response = client.get(DASHBOARD_URL, HTTP_AUTHORIZATION=f"Bearer {access}")
 

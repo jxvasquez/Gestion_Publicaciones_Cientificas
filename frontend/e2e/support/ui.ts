@@ -5,7 +5,7 @@ import { ACCOUNTS, PASSWORD, Who } from './env';
 /** Inicia sesión por la pantalla real y espera el panel. */
 export async function loginUi(page: Page, who: Who): Promise<void> {
   await page.goto('/login');
-  await page.getByLabel('Identificador institucional').fill(ACCOUNTS[who].id);
+  await page.getByLabel('Correo institucional').fill(ACCOUNTS[who].email);
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Panel unificado' })).toBeVisible();

@@ -45,3 +45,4 @@ docs-site/diagrams/vendor/
 docs-site/diagrams/out/
 /.postman/
 /postman/
+/uv.lock

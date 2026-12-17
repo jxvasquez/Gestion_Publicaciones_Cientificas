@@ -62,6 +62,7 @@ website:
             - ingenieria/adr/0006-django-admin-apagado.qmd
             - ingenieria/adr/0007-contrato-json-universal.qmd
             - ingenieria/adr/0008-flujo-editorial-automatico.qmd
+            - ingenieria/adr/0009-acceso-por-correo-institucional.qmd
   page-footer:
     left: "Sistema de Gestión de Publicaciones Científicas · UNL"
     right: "Documentación generada con Quarto"

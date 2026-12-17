@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { provideRouter } from '@angular/router';
 
+import { AuthService } from '../../../core/auth/auth.service';
 import { AuthStore } from '../../../core/auth/auth.store';
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
 import { LoginComponent } from './login.component';
@@ -37,7 +38,7 @@ describe('LoginComponent', () => {
 
   const fillAndSubmit = async (
     fixture: { componentInstance: LoginComponent; nativeElement: HTMLElement },
-    identifier = 'INST-0001',
+    identifier = SESSION.user.email,
     password = 'institucional-123',
   ) => {
     const component = fixture.componentInstance;
@@ -66,7 +67,7 @@ describe('LoginComponent', () => {
 
   it('muestra un error genérico del envelope ante credenciales inválidas', async () => {
     const fixture = await render();
-    await fillAndSubmit(fixture, 'INST-0001', 'contrasena-mala');
+    await fillAndSubmit(fixture, SESSION.user.email, 'contrasena-mala');
     const element = fixture.nativeElement as HTMLElement;
 
     httpMock
@@ -122,7 +123,7 @@ describe('LoginComponent', () => {
 
   it('el bloqueo temporal (429) muestra la espera del Retry-After', async () => {
     const fixture = await render();
-    await fillAndSubmit(fixture, 'INST-0001', 'institucional-123');
+    await fillAndSubmit(fixture);
     const element = fixture.nativeElement as HTMLElement;
 
     httpMock
@@ -137,15 +138,64 @@ describe('LoginComponent', () => {
     expect(globalError?.textContent).toContain('Demasiados intentos fallidos');
   });
 
-  it('no envía el formulario cuando faltan campos', async () => {
+  it('asocia el rótulo y la ayuda de correo institucional con el campo', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+    const input = element.querySelector<HTMLInputElement>('#identifier');
+
+    expect(input?.labels?.[0].textContent?.trim()).toBe('Correo institucional');
+    expect(input?.getAttribute('type')).toBe('text');
+    expect(input?.getAttribute('inputmode')).toBe('email');
+    expect(input?.getAttribute('autocomplete')).toBe('username');
+    expect(input?.getAttribute('autocapitalize')).toBe('none');
+    expect(input?.getAttribute('spellcheck')).toBe('false');
+    expect(input?.getAttribute('aria-describedby')?.split(' ')).toContain('identifier-hint');
+    expect(element.querySelector('#identifier-hint')?.textContent).toContain(
+      'nombre.apellido@unl.edu.ec',
+    );
+  });
+
+  it('pide el correo institucional cuando falta', async () => {
     const fixture = await render();
     const component = fixture.componentInstance;
+    const element = fixture.nativeElement as HTMLElement;
 
     component.submit();
     await fixture.whenStable();
 
     expect(component.errorMessage()).toBe('');
+    expect(element.querySelector('#identifier-error')?.textContent?.trim()).toBe(
+      'Escriba su correo institucional.',
+    );
     httpMock.verify(); // sin ninguna petición
+  });
+
+  it('muestra un error para otro dominio sin llamar al servicio de acceso', async () => {
+    const fixture = await render();
+    const login = vi.spyOn(TestBed.inject(AuthService), 'login');
+    const element = fixture.nativeElement as HTMLElement;
+
+    await fillAndSubmit(fixture, 'ana@gmail.com');
+    await fixture.whenStable();
+
+    expect(login).not.toHaveBeenCalled();
+    expect(element.querySelector('#identifier-error')?.textContent?.trim()).toBe(
+      'Use su correo institucional (@unl.edu.ec).',
+    );
+    expect(element.querySelector('#identifier')?.getAttribute('aria-describedby')?.split(' '))
+      .toEqual(['identifier-hint', 'identifier-error']);
+    httpMock.verify();
+  });
+
+  it.each(['ANA.LOPEZ@UNL.EDU.EC', 'adriana.paredes'])('envía %s recortado', async (identifier) => {
+    const fixture = await render();
+
+    await fillAndSubmit(fixture, `  ${identifier}  `);
+
+    const request = httpMock.expectOne('/api/v1/auth/login/');
+    expect(request.request.body.identifier).toBe(identifier);
+    request.flush(SESSION);
+    await fixture.whenStable();
   });
 
   it('no existe ninguna pantalla de selección de rol', async () => {

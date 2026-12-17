@@ -31,7 +31,7 @@ test('control: el verificador detecta un control sin indicador de foco (no pasa 
 test('inicio de sesión completo solo con el teclado', async ({ page }) => {
   await page.goto('/login');
   // El primer Tab puede caer en el enlace «Saltar al contenido»: el campo llega enseguida.
-  const identifier = page.getByLabel('Identificador institucional');
+  const identifier = page.getByLabel('Correo institucional');
   for (
     let i = 0;
     i < 4 && !(await identifier.evaluate((el) => el === document.activeElement));
@@ -40,7 +40,7 @@ test('inicio de sesión completo solo con el teclado', async ({ page }) => {
     await page.keyboard.press('Tab');
   }
   await expect(identifier).toBeFocused();
-  await page.keyboard.type(ACCOUNTS.author.id);
+  await page.keyboard.type(ACCOUNTS.author.email);
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Contraseña')).toBeFocused();
   await page.keyboard.type(PASSWORD);

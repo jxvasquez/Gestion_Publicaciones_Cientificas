@@ -129,6 +129,24 @@ describe('AuditLogDetailComponent', () => {
     ]);
   });
 
+  it.each([
+    ['institutional_email', 'Correo institucional'],
+    ['username_breakglass', 'Usuario (acceso de emergencia)'],
+    ['otro_metodo', 'otro_metodo'],
+  ])('muestra el método de acceso %s en el detalle', async (method, label) => {
+    const { element } = await render(
+      buildEventDetail({ action: 'LOGIN', details: { login_method: method, status: 'ACTIVE' } }),
+    );
+
+    const section = element.querySelector('dl[aria-label="Datos del evento"]')!;
+    const rows = Array.from(section.querySelectorAll('div')).map((row) => [
+      text(row.querySelector('dt')),
+      text(row.querySelector('dd')),
+    ]);
+    expect(rows).toContainEqual(['Método de acceso', label]);
+    expect(rows).toContainEqual(['Estado', 'ACTIVE']);
+  });
+
   it('sin datos adicionales no muestra la sección', async () => {
     const { element } = await render(buildEventDetail({ details: {} }));
 

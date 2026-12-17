@@ -1,25 +1,13 @@
-"""Institutional authentication and session service (plan sections 2.2 and 6.1).
+"""Servicio de acceso institucional y sesiones.
 
-Responsibilities:
+Admite correo institucional y reserva el acceso por usuario al Administrador.
+Cada validación hace una consulta de cuenta y una verificación de contraseña.
+Los fallos de credenciales comparten ``AUTH_INVALID`` y el mensaje genérico.
 
-* Validate institutional credentials without ever revealing whether the
-  account does not exist, is inactive or the password was wrong: all
-  failures answer with :data:`GENERIC_AUTH_MESSAGE` and ``AUTH_INVALID``.
-* Issue access + refresh pairs signed with SimpleJWT and register every
-  refresh token in ``users_refresh_token``. The library only signs; the
-  domain decides validity: single-use rotation, logout revocation and the
-  institutional idle window live in the table.
-* Re-read the active roles from PostgreSQL on every session operation. The
-  ``roles`` claim embedded in the token is a hint for the interface, never
-  an authorization source (plan section 2.9).
-* Rate limit the login (TSK-20, plan section 6.1): after five failed
-  attempts for an identifier in fifteen minutes the sixth attempt answers
-  ``429`` with ``Retry-After`` — checked before credential validation, so
-  the lock never reveals whether the account exists. The block expires by
-  itself when the failures age out of the window.
-* Audit every login flow event — success, failure and block — with the
-  attempted identifier, IP and result, never the password. If the audit
-  trail cannot be written the login fails closed with ``503``.
+Emite y rota los tokens de sesión, relee los roles activos de PostgreSQL y
+comprueba el bloqueo temporal antes de validar credenciales. Audita el intento,
+la IP informativa, el resultado y el método. Si la auditoría falla, cancela la
+operación con ``503``.
 """
 
 from __future__ import annotations
@@ -28,8 +16,9 @@ from collections import namedtuple
 from datetime import datetime, timedelta, timezone as datetime_timezone
 
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import QuerySet
 from django.utils import timezone
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -37,16 +26,21 @@ from apps.audit.models import AuditLog
 from apps.audit.services import AuditService, AuditUnavailable
 from apps.users.models import (
     RevocationReason,
+    Role,
     User,
     UserRole,
     LoginAttempt,
     RefreshToken as RefreshTokenRecord,
 )
+from apps.users.services.provisioning import is_institutional_email
 from config.exceptions import DomainError, ErrorCode
 
 #: Respuesta única ante credenciales inválidas, cuenta inexistente o cuenta
 #: deshabilitada (plan §6.1). Nunca se revela la causa exacta.
 GENERIC_AUTH_MESSAGE = "Credenciales institucionales inválidas."
+
+LOGIN_METHOD_EMAIL = "institutional_email"
+LOGIN_METHOD_USERNAME = "username_breakglass"
 
 #: Respuesta del bloqueo por intentos excedidos (plan §6.1, TSK-20).
 LOCKED_MESSAGE = "Demasiados intentos fallidos. Intente de nuevo en unos minutos."
@@ -57,9 +51,13 @@ AUDIT_UNAVAILABLE_MESSAGE = (
     "No se pudo registrar la auditoría de la operación; la acción fue cancelada."
 )
 
-#: Límite institucional: cinco fallos por identificador en quince minutos.
+#: Límites de intentos por forma del identificador.
 LOCKOUT_MAX_FAILURES = 5
 LOCKOUT_WINDOW = timedelta(minutes=15)
+USERNAME_LOCKOUT_MAX_FAILURES = 3
+USERNAME_LOCKOUT_WINDOW = timedelta(minutes=30)
+USERNAME_IP_MAX_FAILURES = 10
+USERNAME_IP_WINDOW = timedelta(minutes=30)
 
 #: Sesión emitida: tokens y registro de dominio del refresh.
 IssuedSession = namedtuple("IssuedSession", ("access", "refresh", "record", "roles"))
@@ -100,29 +98,34 @@ def active_role_codes(user: User) -> list[str]:
     )
 
 
-def authenticate_by_identifier(identifier: str, password: str) -> User | None:
-    """Validate institutional credentials without revealing the reason.
+def login_method_of(identifier: str) -> str:
+    """Clasifica el identificador por la presencia de una arroba."""
+    return LOGIN_METHOD_EMAIL if "@" in identifier else LOGIN_METHOD_USERNAME
 
-    The identifier can be the institutional id, the username or the email
-    (case-insensitive). A wrong password, an unknown account and a
-    disabled account all return ``None`` so the endpoint answers with the
-    same generic message.
-    """
-    user = (
-        User.objects.filter(
-            Q(institutional_id__iexact=identifier)
-            | Q(username__iexact=identifier)
-            | Q(email__iexact=identifier)
-        ).first()
-    )
-    if user is None:
-        # Hash fantasma: una cuenta inexistente cuesta el mismo tiempo que
-        # una conocida y no permite enumerar cuentas por temporización.
-        User().set_password(password)
+
+def _burn_password_hash(password: str) -> None:
+    """Iguala el costo de los rechazos de credenciales sin modificar la cuenta."""
+    make_password(password)
+
+
+def authenticate_by_identifier(identifier: str, password: str) -> User | None:
+    """Verifica las credenciales del identificador ya normalizado."""
+    if login_method_of(identifier) == LOGIN_METHOD_EMAIL:
+        user = User.objects.filter(email__iexact=identifier).first()
+        method_allowed = is_institutional_email(identifier)
+    else:
+        user = User.objects.filter(
+            username__iexact=identifier,
+            role_assignments__is_active=True,
+            role_assignments__role__code=Role.Code.ADMIN,
+            role_assignments__role__is_active=True,
+        ).distinct().first()
+        method_allowed = settings.ADMIN_ALLOW_USERNAME_LOGIN
+
+    if not method_allowed or user is None or not user.is_active or not user.has_usable_password():
+        _burn_password_hash(password)
         return None
-    if not user.check_password(password) or not user.is_active:
-        return None
-    return user
+    return user if user.check_password(password) else None
 
 
 # ---------------------------------------------------------------------------
@@ -131,38 +134,46 @@ def authenticate_by_identifier(identifier: str, password: str) -> User | None:
 
 
 def normalize_identifier(identifier: str) -> str:
-    """Canonical rate-limit key: trimmed and lower cased.
-
-    The institutional id, the username and the email are matched case
-    insensitively, so their failures must count towards the same lock.
-    """
+    """Normaliza el correo o usuario para la búsqueda y el límite de intentos."""
     return identifier.strip().lower()
 
 
-def lockout_remaining_seconds(identifier: str) -> int | None:
-    """Seconds of lock left, or ``None`` when the identifier is not blocked.
+def _rule_remaining_seconds(
+    attempts: QuerySet[LoginAttempt], now: datetime, window: timedelta, max_failures: int
+) -> int:
+    """Calcula el bloqueo a partir del más antiguo de los últimos fallos contados."""
+    counted_at = list(
+        attempts.filter(attempted_at__gte=now - window)
+        .order_by("-attempted_at")
+        .values_list("attempted_at", flat=True)[:max_failures]
+    )
+    if len(counted_at) < max_failures:
+        return 0
+    return max(int((counted_at[-1] + window - now).total_seconds()), 1)
 
-    Blocked := :data:`LOCKOUT_MAX_FAILURES` failed attempts for the
-    identifier inside the trailing fifteen-minute window. The lock expires
-    by itself when those failures age out of the window; nothing has to be
-    cleaned up. Attempts rejected by the block are not counted as new
-    failures, so a persistent attacker cannot extend the lock and the
-    legitimate user can always return once the window has passed.
-    """
-    failures = list(
-        LoginAttempt.objects.filter(
-            identifier=identifier,
-            successful=False,
-            attempted_at__gte=timezone.now() - LOCKOUT_WINDOW,
-        ).order_by("-attempted_at")[:LOCKOUT_MAX_FAILURES]
+
+def lockout_remaining_seconds(
+    identifier: str, *, method: str, ip_address: str | None
+) -> int | None:
+    """Devuelve el mayor bloqueo vigente según la forma del identificador."""
+    now = timezone.now()
+    failures = LoginAttempt.objects.filter(successful=False)
+    by_identifier = failures.filter(identifier=identifier)
+    if method == LOGIN_METHOD_EMAIL:
+        return _rule_remaining_seconds(
+            by_identifier, now, LOCKOUT_WINDOW, LOCKOUT_MAX_FAILURES
+        ) or None
+
+    identifier_remaining = _rule_remaining_seconds(
+        by_identifier, now, USERNAME_LOCKOUT_WINDOW, USERNAME_LOCKOUT_MAX_FAILURES
     )
-    if len(failures) < LOCKOUT_MAX_FAILURES:
-        return None
-    oldest_counted = failures[-1].attempted_at
-    remaining = int(
-        (oldest_counted + LOCKOUT_WINDOW - timezone.now()).total_seconds()
-    )
-    return max(remaining, 1)
+    ip_remaining = 0
+    if ip_address is not None:
+        by_ip = failures.filter(ip_address=ip_address).exclude(identifier__contains="@")
+        ip_remaining = _rule_remaining_seconds(
+            by_ip, now, USERNAME_IP_WINDOW, USERNAME_IP_MAX_FAILURES
+        )
+    return max(identifier_remaining, ip_remaining) or None
 
 
 def _audit_login(
@@ -200,27 +211,22 @@ def login(
     password: str,
     *,
     ip_address: str | None = None,
+    limiter_ip: str | None,
     user_agent: str | None = None,
     request_id: str | None = None,
 ) -> IssuedSession:
-    """Full institutional login: rate limit, credentials, audit, session.
+    """Comprueba el límite por forma del identificador, valida y emite la sesión.
 
-    Raises:
-        DomainError ``AUTH_LOCKED``: ``429`` with ``Retry-After`` when the
-            identifier is blocked after five failures in fifteen minutes.
-            The check runs before credential validation, so the answer
-            never reveals whether the account exists.
-        DomainError ``AUTH_INVALID``: ``401`` with the generic message for
-            invalid credentials, nonexistent or inactive accounts.
-        DomainError ``AUDIT_UNAVAILABLE``: ``503`` when the audit trail
-            cannot be written; the session is not issued and the attempt
-            is not kept (plan section 6.5).
+    El bloqueo devuelve ``AUTH_LOCKED`` con ``Retry-After`` antes de validar
+    credenciales. Los demás rechazos de credenciales devuelven ``AUTH_INVALID``.
+    Si falla la auditoría, se revierte la operación con ``AUDIT_UNAVAILABLE``.
     """
     identifier = normalize_identifier(identifier)
-    details = {"identifier": identifier}
+    method = login_method_of(identifier)
+    details = {"identifier": identifier, "login_method": method}
 
     # 1) Bloqueo por límite de intentos, antes de validar credenciales.
-    retry_after = lockout_remaining_seconds(identifier)
+    retry_after = lockout_remaining_seconds(identifier, method=method, ip_address=limiter_ip)
     if retry_after is not None:
         _audit_login(
             result=AuditLog.Result.DENIED,
@@ -246,7 +252,7 @@ def login(
             LoginAttempt.objects.create(
                 identifier=identifier,
                 successful=user is not None,
-                ip_address=ip_address,
+                ip_address=limiter_ip,
             )
             if user is None:
                 AuditService.record(

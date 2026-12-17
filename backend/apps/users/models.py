@@ -52,6 +52,7 @@ class User(AbstractUser):
                 Lower("email"),
                 name="uq_user_email_lower",
             ),
+            models.UniqueConstraint(Lower("username"), name="uq_user_username_lower"),
         ]
 
     def __str__(self) -> str:
@@ -224,6 +225,7 @@ class LoginAttempt(models.Model):
                 fields=("identifier", "-attempted_at"),
                 name="idx_login_identifier_time",
             ),
+            models.Index(fields=("ip_address", "-attempted_at"), name="idx_login_ip_time"),
         ]
 
     def __str__(self) -> str:

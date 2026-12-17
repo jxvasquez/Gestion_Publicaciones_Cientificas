@@ -15,6 +15,8 @@ const FORBIDDEN = [
   'is_corresponding',
   'corresponding_author',
   'affiliation',
+  'email',
+  'username',
   'created_by',
   'submitted_by',
   'metadata_snapshot',
@@ -41,7 +43,7 @@ async function sourceFiles(): Promise<{ name: string; code: string }[]> {
   const reviewer = `${app}/features/reviewer`;
   const files: string[] = [
     ...(fs.readdirSync(reviewer, { recursive: true }) as string[])
-      .filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts') && !f.includes('testing/'))
+      .filter((f) => /\.(ts|html)$/.test(f) && !f.endsWith('.spec.ts') && !f.includes('testing/'))
       .map((f) => `${reviewer}/${f}`),
     `${app}/core/models/reviewer.model.ts`,
     `${app}/core/services/reviewer.service.ts`,
@@ -52,9 +54,11 @@ async function sourceFiles(): Promise<{ name: string; code: string }[]> {
   }));
 }
 
-/** Quita comentarios de bloque y de línea (sin tocar las URL de las plantillas). */
+/** Quita comentarios de TypeScript y HTML (sin tocar las URL de las plantillas). */
 function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  return source
+    .replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
 const word = (field: string) => new RegExp(`\\b${field}\\b`);
@@ -66,6 +70,7 @@ describe('Módulo Revisor: sin campos de autoría en el código', () => {
     for (const expected of [
       'features/reviewer/assignment-list/assignment-list.component.ts',
       'features/reviewer/assignment-detail/assignment-detail.component.ts',
+      'features/reviewer/assignment-detail/assignment-detail.component.html',
       'features/reviewer/evaluation-form/evaluation-form.component.ts',
       'features/reviewer/evaluation-history/evaluation-history.component.ts',
       'features/reviewer/deadline-countdown/deadline-countdown.component.ts',
@@ -93,13 +98,11 @@ describe('Módulo Revisor: sin campos de autoría en el código', () => {
     },
   );
 
-  it('el comprobador sí detecta una referencia a un campo prohibido', () => {
-    const dirty = stripComments(`
-      // authors en un comentario no cuenta
-      interface Row { id: string; authors: string[] }
-    `);
-
-    expect(word('authors').test(dirty)).toBe(true);
-    expect(word('authors').test(stripComments('// authors\\n/* authors */'))).toBe(false);
+  it.each(['authors', 'email', 'username'])('el comprobador sí detecta «%s»', (field) => {
+    expect(word(field).test(stripComments(`interface Row { ${field}: string }`))).toBe(true);
+    expect(word(field).test(stripComments(`<dd>{{ row.${field} }}</dd>`))).toBe(true);
+    expect(
+      word(field).test(stripComments(`// ${field}\n/* ${field} */\n<!-- ${field} -->`)),
+    ).toBe(false);
   });
 });

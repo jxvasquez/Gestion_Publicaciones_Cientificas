@@ -34,6 +34,12 @@
   font-weight: var(--gpc-weight-semibold);
 }
 
+.login__field-hint {
+  margin: 0;
+  color: var(--gpc-text-muted);
+  font-size: var(--gpc-text-sm);
+}
+
 .login__error {
   margin: 0;
   color: var(--gpc-danger-800);

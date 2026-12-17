@@ -16,15 +16,15 @@ GUARD = "ALLOW_DEV_USERS"
 DEFAULT_PASSWORD = "Gpc-dev-2026"
 AREAS = ["Ingeniería en Computación", "Ingeniería Agropecuaria", "Derecho"]
 
-#: identificador, nombre, apellido y roles (el perfil de revisor se crea con el rol REVIEWER)
-DEV_USERS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
-    ("autor", "Ana", "Autora Prueba", ("AUTHOR",)),
-    ("autor2", "Andrés", "Autor Dos", ("AUTHOR",)),
-    ("revisor", "Rosa", "Revisora Prueba", ("REVIEWER",)),
-    ("revisor2", "Ramiro", "Revisor Dos", ("REVIEWER",)),
-    ("revisor3", "Rebeca", "Revisora Tres", ("REVIEWER",)),
-    ("admin", "Adriana", "Administradora Prueba", ("ADMIN",)),
-    ("autor.revisor", "Elena", "Autora y Revisora", ("AUTHOR", "REVIEWER")),
+#: identificador, nombre, apellido, correo y roles (el perfil de revisor se crea con el rol REVIEWER)
+DEV_USERS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
+    ("autor", "Lucía", "Autora Prueba", "lucia.autora@unl.edu.ec", ("AUTHOR",)),
+    ("autor2", "Andrés", "Autor Dos", "andres.autor@unl.edu.ec", ("AUTHOR",)),
+    ("revisor", "Raquel", "Revisora Prueba", "raquel.revisora@unl.edu.ec", ("REVIEWER",)),
+    ("revisor2", "Ramiro", "Revisor Dos", "ramiro.revisor@unl.edu.ec", ("REVIEWER",)),
+    ("revisor3", "Rebeca", "Revisora Tres", "rebeca.revisora@unl.edu.ec", ("REVIEWER",)),
+    ("admin", "Alicia", "Administradora Prueba", "alicia.administradora@unl.edu.ec", ("ADMIN",)),
+    ("autor.revisor", "Elena", "Autora y Revisora", "elena.autora@unl.edu.ec", ("AUTHOR", "REVIEWER")),
 )
 
 
@@ -47,13 +47,13 @@ class Command(BaseCommand):
             )
         call_command("seed_roles", verbosity=0)
         password = options["password"]
-        self.stdout.write(f"{'Identificador':<16}{'Roles':<20}Correo")
-        for identifier, first_name, last_name, roles in DEV_USERS:
+        self.stdout.write(f"{'Identificador':<16}{'Roles':<20}Correo (inicia sesión)")
+        for identifier, first_name, last_name, email, roles in DEV_USERS:
             result = provision_user(
                 institutional_id=identifier,
                 first_name=first_name,
                 last_name=last_name,
-                email=f"{identifier}@dev.unl.edu.ec",
+                email=email,
                 roles=roles,
                 password=password,  # siempre: así repetir el comando restablece la contraseña
                 areas=AREAS,

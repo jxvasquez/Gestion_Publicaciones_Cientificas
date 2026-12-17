@@ -5,15 +5,11 @@ subtitle: "Iniciar sesión, entender el panel y recibir avisos"
 
 ## Quién puede entrar
 
-El acceso es solo con **credenciales institucionales**. No existe autorregistro: las cuentas las da de alta el Administrador de sistemas. Con su cuenta puede iniciar sesión con cualquiera de estos tres datos, junto con su contraseña:
-
-- su identificador institucional,
-- su nombre de usuario, o
-- su correo electrónico.
+En el campo **Correo institucional**, escriba su dirección completa (por ejemplo, `nombre.apellido@unl.edu.ec`) y su contraseña. El responsable técnico da de alta las cuentas. El Administrador dispone de [acceso de emergencia por usuario](administrador.qmd#acceso-de-emergencia) cuando el despliegue lo habilita.
 
 ::: {.callout-note}
 ## Si la contraseña falla
-El sistema responde siempre lo mismo ante cualquier error de credenciales, sin decir si la cuenta existe. Tras **cinco intentos fallidos en quince minutos** el identificador se bloquea temporalmente; espere unos minutos y vuelva a intentarlo.
+El mensaje «Credenciales institucionales inválidas.» es el mismo para cualquier error de credenciales. Compruebe que escribió su correo completo. Tras cinco fallos para el mismo correo en quince minutos, espere el tiempo indicado antes de volver a intentar. Para intentos sin `@` se aplican límites más estrictos.
 :::
 
 ## El panel unificado

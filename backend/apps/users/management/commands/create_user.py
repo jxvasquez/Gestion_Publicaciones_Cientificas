@@ -16,10 +16,13 @@ class Command(BaseCommand):
     )
 
     def add_arguments(self, parser) -> None:
-        parser.add_argument("institutional_id", help="Identificador institucional (también es el usuario).")
+        parser.add_argument("institutional_id", help="Identificador institucional.")
         parser.add_argument("--first-name", required=True)
         parser.add_argument("--last-name", required=True)
-        parser.add_argument("--email", required=True)
+        parser.add_argument(
+            "--email", default=None,
+            help="Correo @unl.edu.ec; si se omite, se genera desde nombres y apellidos",
+        )
         parser.add_argument(
             "--role", action="append", dest="roles", required=True,
             help="Rol a otorgar; repítalo para varios (--role AUTHOR --role REVIEWER).",
@@ -48,7 +51,11 @@ class Command(BaseCommand):
             raise CommandError(str(error)) from error
 
         verb = "Cuenta creada" if result.created else "Cuenta existente"
-        self.stdout.write(self.style.SUCCESS(f"{verb}: {result.user.institutional_id} ({result.user.email})"))
+        self.stdout.write(self.style.SUCCESS(
+            f"{verb}: {result.user.institutional_id} · inicia sesión con {result.user.email}"
+        ))
+        if result.email_changed_from is not None:
+            self.stdout.write(f"Correo actualizado: {result.email_changed_from} → {result.user.email}")
         self.stdout.write(f"Roles añadidos: {', '.join(result.roles_added) or 'ninguno (ya los tenía)'}")
         if options["password"] is None and result.password is not None:  # solo la generada
             self.stdout.write(f"Contraseña inicial (anótela ahora, no se vuelve a mostrar): {result.password}")

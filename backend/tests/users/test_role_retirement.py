@@ -55,7 +55,7 @@ class TestFormerEditor:
     def test_the_account_logs_in_with_no_roles_and_an_empty_panel(self, seeded_roles) -> None:  # noqa: F811
         user = legacy_editor()
         response = APIClient().post(
-            "/api/v1/auth/login/", {"identifier": user.institutional_id, "password": "institucional-123"},
+            "/api/v1/auth/login/", {"identifier": user.email, "password": "institucional-123"},
             format="json", secure=True,
         )
 

@@ -20,48 +20,48 @@ Diseño (sin rol Editor; la asignación es automática por carrera):
 
 import os
 
-from django.contrib.auth import get_user_model
 from django.core.management import call_command
 
-from apps.users.models import AcademicArea, ReviewerProfile, Role, UserRole
+from apps.users.models import AcademicArea, ReviewerProfile, User
+from apps.users.services.provisioning import generate_institutional_email, provision_user
 
 PASSWORD = os.environ["E2E_PASSWORD"]
 call_command("seed_roles", verbosity=0)
-User = get_user_model()
 
 COMPUTING = AcademicArea.objects.get_or_create(
     code="ingenieria-en-computacion", defaults={"name": "Ingeniería en Computación"}
 )[0]
 LAW = AcademicArea.objects.get_or_create(code="derecho", defaults={"name": "Derecho"})[0]
 
-# (identificador, nombre, apellidos, roles, carrera del revisor)
+# (identificador, nombre, apellidos, correo, roles, carrera del revisor)
 PEOPLE = [
-    ("e2e-dual", "Elena", "Cabrera Rojas", ["AUTHOR", "REVIEWER"], LAW),
-    ("e2e-autor", "Marcela", "Quizhpe Ordóñez", ["AUTHOR"], None),
-    ("e2e-rev-1", "Rodrigo", "Valarezo Cueva", ["REVIEWER"], COMPUTING),
-    ("e2e-rev-2", "Patricia", "Jaramillo Soto", ["REVIEWER"], COMPUTING),
-    ("e2e-rev-3", "Gonzalo", "Armijos Pineda", ["REVIEWER"], COMPUTING),
-    ("e2e-rev-4", "Lucía", "Ochoa Berrezueta", ["REVIEWER"], COMPUTING),
-    ("e2e-rev-5", "Fabián", "Granda Loaiza", ["REVIEWER"], COMPUTING),
-    ("e2e-rev-6", "Verónica", "Tapia Ludeña", ["REVIEWER"], COMPUTING),
-    ("e2e-rev-derecho", "Julián", "Espinosa Vivanco", ["REVIEWER"], LAW),
-    ("e2e-admin", "Adriana", "Paredes León", ["ADMIN"], None),
+    ("e2e-dual", "Elena", "Cabrera Rojas", "elena.cabrera@unl.edu.ec", ["AUTHOR", "REVIEWER"], LAW),
+    ("e2e-autor", "Marcela", "Quizhpe Ordóñez", "marcela.quizhpe@unl.edu.ec", ["AUTHOR"], None),
+    ("e2e-rev-1", "Rodrigo", "Valarezo Cueva", "rodrigo.valarezo@unl.edu.ec", ["REVIEWER"], COMPUTING),
+    ("e2e-rev-2", "Patricia", "Jaramillo Soto", "patricia.jaramillo@unl.edu.ec", ["REVIEWER"], COMPUTING),
+    ("e2e-rev-3", "Gonzalo", "Armijos Pineda", "gonzalo.armijos@unl.edu.ec", ["REVIEWER"], COMPUTING),
+    ("e2e-rev-4", "Lucía", "Ochoa Berrezueta", "lucia.ochoa@unl.edu.ec", ["REVIEWER"], COMPUTING),
+    ("e2e-rev-5", "Fabián", "Granda Loaiza", "fabian.granda@unl.edu.ec", ["REVIEWER"], COMPUTING),
+    ("e2e-rev-6", "Verónica", "Tapia Ludeña", "veronica.tapia@unl.edu.ec", ["REVIEWER"], COMPUTING),
+    ("e2e-rev-derecho", "Julián", "Espinosa Vivanco", "julian.espinosa@unl.edu.ec", ["REVIEWER"], LAW),
+    ("e2e-admin", "Adriana", "Paredes León", "adriana.paredes@unl.edu.ec", ["ADMIN"], None),
 ]
 
-for identifier, first_name, last_name, roles, area in PEOPLE:
-    user, _ = User.objects.get_or_create(
+for identifier, first_name, last_name, email, roles, area in PEOPLE:
+    if not User.objects.filter(institutional_id=identifier).exists():
+        generated = generate_institutional_email(first_name, last_name)
+        if generated != email:
+            raise ValueError(
+                f"Correo de {first_name} {last_name}: la semilla declara {email} y se generó {generated}."
+            )
+    user = provision_user(
         institutional_id=identifier,
-        defaults={
-            "username": identifier,
-            "email": f"{identifier}@e2e.unl.edu.ec",
-            "first_name": first_name,
-            "last_name": last_name,
-        },
-    )
-    user.set_password(PASSWORD)
-    user.save(update_fields=["password"])
-    for code in roles:
-        UserRole.objects.get_or_create(user=user, role=Role.objects.get(code=code), is_active=True)
+        first_name=first_name,
+        last_name=last_name,
+        email=email,
+        roles=roles,
+        password=PASSWORD,
+    ).user
     if "REVIEWER" in roles:
         profile, _ = ReviewerProfile.objects.update_or_create(user=user, defaults={"is_available": True})
         profile.areas.set([area])

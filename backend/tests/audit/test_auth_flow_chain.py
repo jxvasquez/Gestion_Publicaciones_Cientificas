@@ -15,6 +15,7 @@ import pytest
 from django.conf import settings
 from django.core.management import call_command
 from django.db.utils import IntegrityError
+from django.test import override_settings
 from rest_framework.test import APIClient
 
 from apps.audit.models import AuditLog
@@ -84,6 +85,46 @@ def _break_audit_writes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 class TestAuthFlowChain:
 
+    @override_settings(
+        ADMIN_ALLOW_USERNAME_LOGIN=True,
+        PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
+    )
+    @pytest.mark.parametrize("field,method,max_failures", [
+        ("email", "institutional_email", 5),
+        ("username", "username_breakglass", 3),
+    ])
+    def test_login_method_is_chained_for_every_result(self, field, method, max_failures) -> None:
+        user = with_roles(UserFactory(), "ADMIN")
+        identifier = getattr(user, field)
+        client, _ = login(identifier)
+        wrong_password = "contrasena-equivocada"
+        for _ in range(max_failures):
+            response = client.post(
+                LOGIN_URL, {"identifier": identifier, "password": wrong_password}, format="json",
+            )
+            assert response.status_code == 401
+        response = client.post(
+            LOGIN_URL, {"identifier": identifier, "password": FACTORY_PASSWORD}, format="json",
+        )
+
+        entries = AuditLog.objects.filter(action="LOGIN").order_by("id")
+        first = entries.first()
+        assert first.details["login_method"] == method
+        assert response.status_code == 429
+        assert list(entries.values_list("result", flat=True)) == [
+            AuditLog.Result.SUCCESS, *([AuditLog.Result.FAILURE] * max_failures), AuditLog.Result.DENIED,
+        ]
+        previous_hash = None
+        for entry in entries:
+            assert entry.details["login_method"] == method
+            assert FACTORY_PASSWORD not in str(entry.details)
+            assert wrong_password not in str(entry.details)
+            assert entry.previous_hash == previous_hash
+            assert entry.entry_hash == compute_entry_hash(
+                canonical_event_json(_event_payload(entry)), previous_hash,
+            )
+            previous_hash = entry.entry_hash
+
     def test_failed_audit_answers_503_and_reverts_the_login(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -93,7 +134,7 @@ class TestAuthFlowChain:
         client = APIClient()
         response = client.post(
             LOGIN_URL,
-            {"identifier": user.institutional_id, "password": FACTORY_PASSWORD},
+            {"identifier": user.email, "password": FACTORY_PASSWORD},
             format="json",
         )
 
@@ -108,7 +149,7 @@ class TestAuthFlowChain:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         user = with_roles(UserFactory(), "AUTHOR")
-        client, response = login(user.institutional_id)
+        client, response = login(user.email)
         access = response.json()["access"]
         jti = _jti_of(client.cookies[COOKIE].value)
 

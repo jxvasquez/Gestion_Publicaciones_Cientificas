@@ -91,6 +91,16 @@ describe('audit.model', () => {
       expect(detailValue(3)).toBe('3');
     });
 
+    it('rotula el método de acceso sin traducir otras claves ni valores desconocidos', () => {
+      expect(detailLabel('login_method')).toBe('Método de acceso');
+      expect(detailValue('institutional_email', 'login_method')).toBe('Correo institucional');
+      expect(detailValue('username_breakglass', 'login_method')).toBe(
+        'Usuario (acceso de emergencia)',
+      );
+      expect(detailValue('otro_metodo', 'login_method')).toBe('otro_metodo');
+      expect(detailValue('institutional_email', 'status')).toBe('institutional_email');
+    });
+
     it('acorta un hash para la tabla', () => {
       expect(shortHash('a'.repeat(64))).toBe('aaaaaaaaaaaa');
       expect(shortHash(null)).toBe('—');

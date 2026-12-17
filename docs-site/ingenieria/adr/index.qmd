@@ -17,6 +17,7 @@ Un **ADR** (*Architecture Decision Record*) deja por escrito una decisión impor
 | [0006](0006-django-admin-apagado.qmd) | Django Admin apagado en producción | Aceptada |
 | [0007](0007-contrato-json-universal.qmd) | Contrato JSON universal y versionado `/api/v1/` | Aceptada |
 | [0008](0008-flujo-editorial-automatico.qmd) | Flujo editorial automático: sin Editor, asignación por carrera, ranking, rúbrica y consenso | Aceptada |
+| [0009](0009-acceso-por-correo-institucional.qmd) | Correo institucional y acceso de emergencia del Administrador | Aceptada |
 
 ## Formato
 
@@ -31,7 +32,7 @@ Cada ADR tiene las mismas secciones:
 
 ## Cómo añadir uno
 
-1. Copie un ADR existente con el siguiente número (`0008-titulo-corto.qmd`).
+1. Copie un ADR existente con el siguiente número (`0010-titulo-corto.qmd`).
 2. Complete las seis secciones; sea breve y concreto.
 3. Añádalo a la tabla de arriba y a la barra lateral en `_quarto.yml`.
 4. Un ADR **no se edita** cuando la decisión cambia: se escribe uno nuevo que lo sustituye y se marca el anterior como *Sustituida por*.

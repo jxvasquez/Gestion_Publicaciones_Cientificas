@@ -55,6 +55,10 @@ DEBUG = env_bool("DEBUG", False)
 # deja siempre apagado (`/admin/` responde 404); solo desarrollo lo enciende.
 ADMIN_ENABLED = False
 
+# Acceso de emergencia del Administrador por usuario. Fije 0 para exigir el
+# correo institucional una vez corregidas las cuentas administrativas.
+ADMIN_ALLOW_USERNAME_LOGIN = env_bool("ADMIN_ALLOW_USERNAME_LOGIN", True)
+
 # Documentación interactiva de la API (`/api/v1/docs/` y `/api/v1/schema/`). Apagada por
 # defecto: en cada despliegue se decide con `API_DOCS_ENABLED=1`; desarrollo la enciende.
 API_DOCS_ENABLED = env_bool("API_DOCS_ENABLED", False)

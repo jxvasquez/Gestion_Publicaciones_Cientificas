@@ -23,6 +23,7 @@ from tests.factories import UserFactory
 from tests.phase5 import AUTHOR_TOKENS, EVALUATION, REVIEWER_TOKENS, Lifecycle
 from tests.publications.test_manuscript_api import actor, client_for
 from tests.publications.test_submission import media_root, seeded_roles, submit  # noqa: F401
+from tests.reviews.test_double_blind import account_identity_tokens, foreign_institutional_emails
 
 pytestmark = pytest.mark.django_db
 
@@ -156,15 +157,33 @@ class TestMailDelivery:
 
     def test_the_mails_keep_the_double_blind(self, flow) -> None:
         flow.accepted()
+        recipients = Counter(
+            Notification.objects.filter(channel="EMAIL").values_list("recipient__email", flat=True)
+        )
         call_command("send_pending_notifications")
 
+        reviewers = {reviewer.email: reviewer for reviewer in flow.reviewers}
+        assert recipients[flow.author.email] > 0
+        assert recipients[flow.reviewer.email] > 0
+        sent_to = Counter()
         for message in mail.outbox:
-            text = message.subject + message.body
-            if message.to == [flow.reviewer.email]:
-                assert not any(token in text for token in AUTHOR_TOKENS)
-            if message.to == [flow.author.email]:
-                assert not any(token in text for token in REVIEWER_TOKENS)
+            assert len(message.to) == 1
+            assert message.recipients() == message.to
+            recipient = message.to[0]
+            sent_to[recipient] += 1
+            text = f"{message.subject}\n{message.body}".lower()
+            assert not foreign_institutional_emails(text)
+            if recipient in reviewers:
+                for token in (*AUTHOR_TOKENS, *account_identity_tokens(flow.author)):
+                    assert token.lower() not in text, token
+            if recipient == flow.author.email:
+                for reviewer in flow.reviewers:
+                    for token in (*account_identity_tokens(reviewer), reviewer.get_full_name()):
+                        assert token.lower() not in text, token
+                for token in REVIEWER_TOKENS:
+                    assert token.lower() not in text, token
             assert EVALUATION["comments_for_author"] not in message.subject
+        assert sent_to == recipients
 
     def test_reading_one_notice_does_not_touch_the_others_or_the_mail(self, flow) -> None:
         flow.accepted()

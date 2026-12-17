@@ -13,17 +13,37 @@ export type Who =
 
 export const PASSWORD = process.env['E2E_PASSWORD'] ?? '';
 
-export const ACCOUNTS: Record<Who, { id: string; name: string }> = {
-  authorReviewer: { id: 'e2e-dual', name: 'Elena Cabrera Rojas' },
-  author: { id: 'e2e-autor', name: 'Marcela Quizhpe Ordóñez' },
-  reviewer1: { id: 'e2e-rev-1', name: 'Rodrigo Valarezo Cueva' },
-  reviewer2: { id: 'e2e-rev-2', name: 'Patricia Jaramillo Soto' },
-  reviewer3: { id: 'e2e-rev-3', name: 'Gonzalo Armijos Pineda' },
-  reviewer4: { id: 'e2e-rev-4', name: 'Lucía Ochoa Berrezueta' },
-  reviewer5: { id: 'e2e-rev-5', name: 'Fabián Granda Loaiza' },
-  reviewer6: { id: 'e2e-rev-6', name: 'Verónica Tapia Ludeña' },
-  reviewerLaw: { id: 'e2e-rev-derecho', name: 'Julián Espinosa Vivanco' },
-  admin: { id: 'e2e-admin', name: 'Adriana Paredes León' },
+export const ACCOUNTS: Record<Who, { id: string; name: string; email: string }> = {
+  authorReviewer: {
+    id: 'e2e-dual',
+    email: 'elena.cabrera@unl.edu.ec',
+    name: 'Elena Cabrera Rojas',
+  },
+  author: { id: 'e2e-autor', email: 'marcela.quizhpe@unl.edu.ec', name: 'Marcela Quizhpe Ordóñez' },
+  reviewer1: {
+    id: 'e2e-rev-1',
+    email: 'rodrigo.valarezo@unl.edu.ec',
+    name: 'Rodrigo Valarezo Cueva',
+  },
+  reviewer2: {
+    id: 'e2e-rev-2',
+    email: 'patricia.jaramillo@unl.edu.ec',
+    name: 'Patricia Jaramillo Soto',
+  },
+  reviewer3: {
+    id: 'e2e-rev-3',
+    email: 'gonzalo.armijos@unl.edu.ec',
+    name: 'Gonzalo Armijos Pineda',
+  },
+  reviewer4: { id: 'e2e-rev-4', email: 'lucia.ochoa@unl.edu.ec', name: 'Lucía Ochoa Berrezueta' },
+  reviewer5: { id: 'e2e-rev-5', email: 'fabian.granda@unl.edu.ec', name: 'Fabián Granda Loaiza' },
+  reviewer6: { id: 'e2e-rev-6', email: 'veronica.tapia@unl.edu.ec', name: 'Verónica Tapia Ludeña' },
+  reviewerLaw: {
+    id: 'e2e-rev-derecho',
+    email: 'julian.espinosa@unl.edu.ec',
+    name: 'Julián Espinosa Vivanco',
+  },
+  admin: { id: 'e2e-admin', email: 'adriana.paredes@unl.edu.ec', name: 'Adriana Paredes León' },
 };
 
 /** Los seis revisores de Ingeniería en Computación: cada manuscrito de esa carrera recibe a dos. */
@@ -39,28 +59,30 @@ export const COMPUTING_POOL = [
 /** Quienes pueden revisar un manuscrito de Derecho: exactamente estas dos cuentas. */
 export const LAW_POOL = ['reviewerLaw', 'authorReviewer'] as const satisfies readonly Who[];
 
-/** Fragmentos de identidad que jamás deben cruzar de un lado al otro del doble ciego. */
-export const AUTHOR_TOKENS = ['Marcela', 'Quizhpe', 'Ordóñez', 'e2e-autor'];
-export const REVIEWER_TOKENS = [
-  'Rodrigo',
-  'Valarezo',
-  'Patricia',
-  'Jaramillo',
-  'Gonzalo',
-  'Armijos',
-  'Lucía',
-  'Ochoa',
-  'Fabián',
-  'Granda',
-  'Verónica',
-  'Tapia',
-  'Julián',
-  'Espinosa',
-  'Elena',
-  'Cabrera',
-  'e2e-rev-',
-  'e2e-dual',
-];
+function identityTokens(who: Who): string[] {
+  const { id, name, email } = ACCOUNTS[who];
+  return [...name.split(' '), id, email, email.split('@')[0]];
+}
+
+/** Fragmentos de identidad que no deben cruzar el doble ciego. */
+export const AUTHOR_TOKENS = identityTokens('author');
+
+export function otherReviewerTokens(own?: Who): string[] {
+  return [...COMPUTING_POOL, ...LAW_POOL].filter((who) => who !== own).flatMap(identityTokens);
+}
+
+export const REVIEWER_TOKENS = [...otherReviewerTokens(), 'e2e-rev-'];
+
+export function foreignInstitutionalEmails(
+  text: string,
+  own: string,
+  authorEmails: readonly string[] = [],
+): string[] {
+  const allowed = new Set([own, ...authorEmails].map((email) => email.toLowerCase()));
+  const found =
+    text.toLowerCase().match(/[a-z0-9._-]+@unl\.edu\.ec(?![a-z0-9_-]|\.[a-z0-9])/g) ?? [];
+  return [...new Set(found)].filter((email) => !allowed.has(email));
+}
 
 /** Carreras del catálogo sembrado (código y nombre visible). */
 export const COMPUTING = { code: 'ingenieria-en-computacion', name: 'Ingeniería en Computación' };

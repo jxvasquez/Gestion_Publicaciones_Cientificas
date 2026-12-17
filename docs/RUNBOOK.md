@@ -140,10 +140,19 @@ docker compose up -d --build
 
 ```bash
 docker compose exec backend python manage.py seed_roles
-docker compose exec backend python manage.py create_user <identificador> --first-name <Nombre> --last-name <Apellidos> --email <correo> --role ADMIN
+docker compose exec backend python manage.py create_user <identificador> --first-name <Nombre> --last-name <Apellidos> --role ADMIN
 ```
 
-*Por qué:* `seed_roles` crea los cuatro roles (es idempotente: repetirlo no duplica nada). `create_user` da de alta la primera cuenta (anota la contraseña que muestra: sale una sola vez). **No hay Django Admin en producción** (`/admin/` responde `404`): todas las cuentas se crean así. Las demás se crean según §11.
+`seed_roles` crea los tres roles activos. `create_user` muestra el correo de acceso y la contraseña inicial. Anota la contraseña, que sale una sola vez. El comando genera el correo a partir de los nombres y apellidos. Si conoces el buzón institucional, añade `--email <correo>@unl.edu.ec`. En producción, `/admin/` responde `404`. Para las demás altas, consulta §11.2.
+
+Si la migración `users/0005` detecta correos que coinciden tras normalizar o valores de usuario e ID institucional compartidos entre cuentas, se detiene antes de escribir y lista los IDs afectados. Corrige los datos de la cuenta que corresponda con `shell -c` antes de repetir `migrate`. Desde el servidor, con `db` en marcha, puedes corregir el correo y el usuario juntos:
+
+```bash
+docker compose run --rm --no-deps backend python manage.py shell -c "from apps.users.models import User; u = User.objects.get(institutional_id='ID-A-CORREGIR'); u.email = 'nombre.apellido@unl.edu.ec'; u.username = 'nombre.apellido'; u.save(update_fields=['email', 'username'])"
+docker compose up -d --wait backend
+```
+
+Al iniciar el backend, Compose vuelve a ejecutar las migraciones. Usa el ID que reporte la migración y confirma que el correo y su parte local están libres en las demás cuentas. Si el conflicto está entre IDs institucionales, verifica y corrige el ID con el padrón institucional antes de repetir la migración.
 
 ### 4.6 Verificar
 
@@ -156,7 +165,7 @@ curl -sI http://localhost/ | head -3      # 301 hacia https://
 Y la verificación completa en una pila aparte, que no toca los datos:
 
 ```bash
-./scripts/verify_pilot.sh                 # ~6 min; debe terminar en "61/61 criterios cumplidos"
+./scripts/verify_pilot.sh                 # ~6 min; debe terminar en "88/88 criterios cumplidos"
 ```
 
 Si algo no arranca, §12.1.
@@ -456,21 +465,22 @@ No existe Django Admin en producción (D-31): `/admin/` responde `404`. Las cuen
 
 ```bash
 docker compose exec backend python manage.py create_user <identificador> \
-  --first-name <Nombre> --last-name <Apellidos> --email <correo> \
+  --first-name <Nombre> --last-name <Apellidos> [--email <correo>] \
   --role AUTHOR [--role REVIEWER] [--areas "Ingeniería en Computación,Derecho"]
 ```
 
-- `<identificador>` es con lo que la persona inicia sesión (y su usuario). Los roles son `AUTHOR`, `REVIEWER` y `ADMIN`; una persona puede tener varios y verá todos sus apartados.
+- `<identificador>` es el ID institucional del padrón. La persona inicia sesión con el correo completo que imprime el comando. Los roles son `AUTHOR`, `REVIEWER` y `ADMIN`; una persona puede tener varios y verá todos sus apartados.
 - Imprime una **contraseña inicial aleatoria una sola vez**: entrégala por un canal seguro e indica que la cambie. Si repites el comando sobre una cuenta existente, conserva su contraseña.
 - Un **Revisor** necesita `--areas`: nombres o códigos de **carreras activas del catálogo** (por ejemplo, `"Ingeniería en Computación,Derecho"`). Queda disponible y el sistema solo le asigna manuscritos de **esas mismas carreras** (coincidencia exacta); sin carreras no recibe ninguno. El catálogo y el padrón también se gestionan desde la aplicación (Administrador → Carreras y Revisores).
-- El correo de un **Autor** debe coincidir con el del autor registrado en sus manuscritos, y no puede repetirse entre cuentas.
+- En un alta nueva, si omites `--email`, el comando genera `nombre.apellido@unl.edu.ec` y busca una variante libre si hay colisión. Para una persona real, indica su buzón con `--email` cuando lo conozcas. Los avisos se envían a esa dirección y la exclusión de conflictos de interés compara el correo de la cuenta con el registrado en los manuscritos.
+- Para corregir una cuenta, vuelve a ejecutar `create_user` con su ID institucional y el nuevo `--email`. El comando actualiza también el usuario y muestra el cambio. Si omites el correo al repetir el alta, conserva ambos valores.
 
-**Cambiar una contraseña:** `docker compose exec backend python manage.py changepassword <identificador>`.
+**Cambiar una contraseña:** `docker compose exec backend python manage.py changepassword <usuario>`. Usa como usuario la parte anterior a `@` del correo, por ejemplo `nombre.apellido`.
 
 **Dar de baja una cuenta** (no se borran: la auditoría las referencia):
 
 ```bash
-docker compose exec backend python manage.py shell -c "from apps.users.models import User; User.objects.filter(institutional_id='<identificador>').update(is_active=False)"
+docker compose exec backend python manage.py shell -c "from apps.users.models import User; User.objects.filter(email__iexact='nombre.apellido@unl.edu.ec').update(is_active=False)"
 ```
 
 **Retirar un rol** (el historial de roles se conserva; la persona lo pierde en su siguiente petición):
@@ -490,11 +500,21 @@ En un entorno de **desarrollo** hay además `seed_dev_users` (README §3.8.1), q
 | `DJANGO_SECRET_KEY` | Cambia `.env` y recrea `backend` | Invalida las sesiones abiertas: todos deben iniciar sesión de nuevo |
 | `EMAIL_HOST_PASSWORD` | Cambia `.env` y recrea `backend` | Los avisos fallidos entretanto se reintentan solos |
 | Certificado | §5.1 | Sin corte |
-| Contraseña de una cuenta | `docker compose exec backend python manage.py changepassword <identificador>` | Sus sesiones abiertas siguen hasta que caduquen o cierre sesión |
+| Contraseña de una cuenta | `docker compose exec backend python manage.py changepassword <usuario>` | Sus sesiones abiertas siguen hasta que caduquen o cierre sesión |
 
 Tras cualquier rotación, comprueba `curl -ks https://localhost/api/health/` e inicia sesión.
 
 > **Credencial publicada (D-01) — cerrada.** Un archivo de credenciales estuvo versionado y **sigue en el historial de Git** (commit `ad22b2c`). El responsable del proyecto declara que **ya la rotó manualmente en el proveedor externo**, de modo que la credencial publicada dejó de ser válida (esto no pudo verificarse desde el repositorio). El archivo seguirá en el historial; reescribirlo requeriría `push --force` y la aprobación del responsable del repositorio, y ya no es necesario para contener el riesgo.
+
+
+### 11.4 Acceso de emergencia del Administrador
+
+El Administrador puede entrar por correo institucional o, mientras `ADMIN_ALLOW_USERNAME_LOGIN` esté habilitada, por su usuario, que es la parte local del correo. Ante intentos sin `@`, el sistema bloquea tras tres fallos por usuario o diez desde la misma IP en 30 minutos. La búsqueda por correo mantiene el límite de cinco fallos por dirección en quince minutos.
+
+1. Ejecuta `docker compose exec backend python manage.py check_institutional_emails`. El comando es de solo lectura y sale con código 1 si lista cuentas activas con algún rol activo cuyo correo no cumple el formato institucional o cuyo usuario está desincronizado. Corrige las cuentas según §11.2.
+2. Comprueba que el listado no incluya a ningún Administrador y verifica que puedes iniciar sesión con su correo institucional.
+3. Fija `ADMIN_ALLOW_USERNAME_LOGIN=0` en `.env` y aplica el cambio con `docker compose up -d --force-recreate backend`. Verifica de nuevo el acceso por correo.
+4. En **Auditoría**, filtra por `LOGIN` y abre el detalle. El campo **Método de acceso** muestra «Correo institucional» o «Usuario (acceso de emergencia)».
 
 ---
 
@@ -583,7 +603,7 @@ La auditoría es obligatoria: si no se puede registrar, la acción se revierte. 
 ### 12.11 Sospecha de fuga de identidad (doble ciego) o de credenciales
 
 - **Fuga de identidad:** el flujo editorial tiene un reporte propio de incidente; el Administrador lo gestiona en la aplicación (Incidentes). A nivel de sistema, preserva logs y auditoría (§12.6) y avisa al responsable.
-- **Credencial expuesta:** rótala de inmediato (§11.3), revisa la auditoría de ese periodo y deja constancia.
+- **Credencial expuesta:** rótala de inmediato (§11.3), revisa los eventos `LOGIN` y su método de acceso (§11.4) y deja constancia. Si hubo acceso de emergencia inesperado, verifica primero el acceso por correo del Administrador y deshabilita el acceso por usuario según §11.4.
 
 ### 12.12 El certificado venció
 
@@ -611,10 +631,10 @@ El piloto se acepta cuando **todo** lo siguiente se cumple. «Hecho» indica la 
 | 10 | Certificado institucional instalado y vigente | §5.2 | **Pendiente en el servidor** |
 | 11 | Credencial publicada (D-01) rotada | Declarado por el responsable (rotación manual en el proveedor) | **Hecho** (no verificable desde el repositorio) |
 | 12 | `.env` con secretos únicos y permisos `0600` | `stat -c %a .env` -> `600` | **Pendiente en el servidor** |
-| 13 | Cuentas institucionales y Revisores con perfil creados | §11.2 | **Pendiente en el servidor** |
+| 13 | Cuentas con correos institucionales verificados y Revisores con perfil | §11.2 y `check_institutional_emails` (§11.4) | **Pendiente en el servidor** |
 | 14 | `./scripts/check_runbook.py` termina sin fallos | En el CI | Hecho (TSK-88) |
 | 15 | Matriz de acceso de la API: cada ruta × cada tipo de actor responde 401/403/404/acceso según lo planeado; el Administrador no alcanza manuscritos, evaluaciones ni PDF | `pytest tests/security` (37 pruebas; falla si se añade una ruta sin clasificar) | Hecho (TSK-89) |
-| 16 | El Django Admin no existe en producción (`/admin/`, `/static/admin/` -> `404`) y las cuentas se crean con `create_user` | `./scripts/verify_pilot.sh` (85 criterios), `./scripts/e2e.sh` | Hecho (D-31) |
+| 16 | El Django Admin no existe en producción (`/admin/`, `/static/admin/` -> `404`) y `create_user` permite el alta con correo generado. Funcionan el acceso institucional y la vía de emergencia por defecto | `./scripts/verify_pilot.sh` (88 criterios), `./scripts/e2e.sh` | Hecho (D-31) |
 | 17 | Los diez flujos críticos funcionan por las pantallas reales (login multirrol, envío, revisión, veredicto, catálogo, baja, auditoría, corrección, fuga de identidad) | `./scripts/e2e.sh` (Playwright contra un stack aislado) | Hecho (TSK-91) |
 | 18 | Accesibilidad WCAG A/AA, teclado y foco, y diseño responsive (escritorio y tableta) en todas las pantallas | `./scripts/e2e.sh` (suites 05 a 07) | Hecho (TSK-92) |
 | 19 | El build de producción no incluye `sourceMap` ni dependencias de desarrollo | `python3 scripts/check_frontend_build.py` | Hecho (TSK-92) |
@@ -640,6 +660,6 @@ Los diez flujos críticos, la accesibilidad automática, el teclado y el diseño
 
 Copia esta tabla a la bitácora del equipo y complétala cada mes (§9.1):
 
-| Fecha | Responsable | Respaldo usado | Método (`verify_pilot.sh` / respaldo real) | Resultado (`61/61` / `Integridad correcta`) | Observaciones |
+| Fecha | Responsable | Respaldo usado | Método (`verify_pilot.sh` / respaldo real) | Resultado (`88/88` / `Integridad correcta`) | Observaciones |
 |---|---|---|---|---|---|
 | | | | | | |

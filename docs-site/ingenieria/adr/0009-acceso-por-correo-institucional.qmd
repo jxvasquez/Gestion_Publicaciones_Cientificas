@@ -1,0 +1,33 @@
+---
+title: "ADR-0009 · Acceso por correo institucional"
+---
+
+**Estado:** Aceptada · **Fecha:** diciembre de 2026 · **Especificación:** `specs/006-institutional-email-auth/spec.md`
+
+## Contexto
+
+Las cuentas podían iniciar sesión con el ID institucional, el usuario o el correo. Se adopta el correo de la universidad como dato de acceso habitual y se conserva una vía de emergencia para quien administra el piloto.
+
+## Decisión
+
+- Los roles editoriales entran con su correo `@unl.edu.ec`. Un Administrador con rol activo también puede entrar con su usuario si `ADMIN_ALLOW_USERNAME_LOGIN` está habilitada.
+- Los intentos rechazados por credenciales reciben el mismo mensaje y consumen el mismo costo de verificación. Los intentos sin `@` tienen límites más estrictos y la auditoría registra el método de acceso.
+- El alta genera una dirección si se omite `--email` y sincroniza el usuario con la parte local. La verificación de identidad sin distinción de mayúsculas protege el uso exclusivo de cada correo, usuario e ID institucional.
+
+## Alternativas consideradas
+
+| Alternativa | Efecto |
+|---|---|
+| Conservar el acceso por ID o usuario para todos los roles | Mantiene varias vías de acceso y exige recordar identificadores internos. |
+| Exigir correo en todos los accesos desde el primer despliegue | El Administrador puede quedar fuera mientras se corrigen cuentas heredadas. |
+
+## Consecuencias
+
+- La dirección generada sigue una convención. El alta usa `--email` si se conoce el buzón real.
+- El equipo de operación corrige cuentas heredadas con ayuda de `check_institutional_emails` y puede deshabilitar el acceso por usuario tras verificar el correo del Administrador.
+- El correo y su parte local se protegen como datos de identidad en el doble ciego.
+
+## Referencias
+
+- [Seguridad y privacidad](../seguridad.qmd), [Despliegue y operación](../despliegue.qmd) y [Pruebas](../pruebas.qmd).
+- Implementación en `backend/apps/users/services/auth.py` y `backend/apps/users/services/provisioning.py`.

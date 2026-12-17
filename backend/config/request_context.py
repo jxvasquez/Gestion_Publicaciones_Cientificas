@@ -32,6 +32,23 @@ def client_ip(request: Request) -> str | None:
         candidate = (request.META.get("HTTP_X_REAL_IP") or "").strip()
     if not candidate:
         candidate = (request.META.get("REMOTE_ADDR") or "").strip()
+    return _validated_ip(candidate)
+
+
+def trusted_client_ip(request: Request) -> str | None:
+    """IP de confianza para el límite de intentos de acceso.
+
+    Nginx sobrescribe ``X-Real-IP`` con la dirección del cliente. Sin esa
+    cabecera se usa la dirección de la conexión. ``client_ip()`` puede leer
+    una entrada de ``X-Forwarded-For`` que el cliente haya enviado.
+    """
+    candidate = (request.META.get("HTTP_X_REAL_IP") or "").strip()
+    if not candidate:
+        candidate = (request.META.get("REMOTE_ADDR") or "").strip()
+    return _validated_ip(candidate)
+
+
+def _validated_ip(candidate: str) -> str | None:
     if not candidate:
         return None
     try:

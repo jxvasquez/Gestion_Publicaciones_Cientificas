@@ -31,10 +31,15 @@ from apps.publications.models import Verdict
 from apps.reviews.models import Evaluation, IncidentReport
 from apps.users.models import UserRole
 from tests.factories import UserRoleFactory
-from tests.phase5 import AUTHOR_TOKENS, EVALUATION, REVIEWER_TOKENS, Lifecycle
+from tests.phase5 import EVALUATION, Lifecycle
 from tests.publications.test_manuscript_api import actor, client_for
 from tests.publications.test_submission import media_root, seeded_roles, submit  # noqa: F401
 from tests.reviews.support import make_reviewer
+from tests.reviews.test_double_blind import (
+    account_identity_tokens,
+    allowed_author_emails,
+    foreign_institutional_emails,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -155,14 +160,17 @@ class World:
     other_reviewer: object
     objects: dict
 
-    def client(self, label: str) -> APIClient:
+    def user(self, label: str):
         users = {
             OWNER: self.flow.author, OTHER_AUTHOR: self.other_author, ASSIGNED: self.flow.reviewer,
             OTHER_REVIEWER: self.other_reviewer, ADMIN: self.flow.admin,
         }
+        return users.get(label) or self.no_role
+
+    def client(self, label: str) -> APIClient:
         if label == ANONYMOUS:
             return APIClient()
-        return client_for(users.get(label) or self.no_role)
+        return client_for(self.user(label))
 
     def url(self, route: str, *, pk: str | None = None) -> str:
         values = {
@@ -256,6 +264,34 @@ class TestAccessMatrix:
                 mismatches.append(f"{method} {route}: esperaba {denial or 'acceso'}, obtuvo {status}")
         assert not mismatches, f"{label}:\n" + "\n".join(mismatches)
 
+    @pytest.mark.parametrize("label", [OWNER, OTHER_AUTHOR, ASSIGNED, OTHER_REVIEWER])
+    def test_editorial_responses_keep_the_double_blind(self, world, label) -> None:
+        user = world.user(label)
+        client = world.client(label)
+        reviewers = [*world.flow.reviewers, world.other_reviewer]
+        if ROLE_OF[label] == "AUTHOR":
+            allowed = allowed_author_emails(user)
+            hidden = reviewers
+        else:
+            allowed = {user.email}
+            hidden = [world.flow.author, world.other_author, *reviewers]
+        secrets = {
+            token.lower()
+            for person in hidden if person.pk != user.pk
+            for token in account_identity_tokens(person)
+        }
+
+        for (method, route), rule in sorted(MATRIX.items()):
+            if rule.module == PUBLIC:
+                continue
+            url = world.url(route, pk=world.objects.get(rule.obj) if rule.obj else None)
+            response = call(client, method, url)
+            headers = {k: v for k, v in response.headers.items() if k.lower() != "x-accel-redirect"}
+            text = (response.content.decode() + str(headers)).lower()
+            foreign = foreign_institutional_emails(text, allowed)
+            assert not foreign, (method, route, foreign)
+            for secret in secrets:
+                assert secret not in text, (method, route, secret)
 
 
 class TestForeignAndMissingObjectsAreIndistinguishable:
