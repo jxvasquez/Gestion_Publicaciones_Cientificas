@@ -51,7 +51,7 @@ Como Autor o Revisor, quiero que mi correo institucional y su parte local nunca 
 
 **Why this priority**: La constitución hace del doble ciego una regla inquebrantable. Al igualar `username` con la parte local del correo, el `username` pasa a ser un dato de identidad y hay que verificarlo de nuevo.
 
-**Independent Test**: Recorrer como Revisor la lista y el detalle de sus asignaciones, el documento, la evaluación, sus avisos y su desempeño, y como Autor el detalle, la devolución y los avisos de su manuscrito. Buscar en cada respuesta, en el texto visible y en el árbol accesible direcciones `@unl.edu.ec` y partes locales ajenas a la sesión.
+**Independent Test**: Recorrer como Revisor la lista y el detalle de sus asignaciones, el documento, la evaluación, sus avisos y su desempeño, y como Autor el detalle, la devolución y los avisos de su manuscrito. Buscar en cada respuesta, en el texto visible y en el árbol accesible direcciones `@unl.edu.ec` y partes locales que no estén permitidas a ese lado del doble ciego (FR-019).
 
 **Acceptance Scenarios**:
 
@@ -131,7 +131,7 @@ Como persona de soporte, quiero que `create_user` genere el correo institucional
 
 #### Doble ciego
 
-- **FR-019**. Ninguna respuesta, plantilla, texto accesible ni correo de aviso dirigido al Revisor DEBE contener correos `@unl.edu.ec` ni partes locales del Autor, de los coautores con cuenta o de otros revisores. Lo mismo aplica a lo que recibe el Autor respecto de los revisores. El `username` DEBE tratarse como dato de identidad con las mismas reglas que el correo.
+- **FR-019**. Ninguna respuesta, plantilla, texto accesible ni correo de aviso dirigido al Revisor DEBE contener correos `@unl.edu.ec` ni partes locales del Autor, de los coautores con cuenta o de otros revisores. Lo mismo aplica a lo que recibe el Autor respecto de los revisores. El `username` DEBE tratarse como dato de identidad con las mismas reglas que el correo. Las únicas direcciones permitidas son, del lado del Revisor, la de su propia sesión y, del lado del Autor, la de su propia sesión y las de los autores que él mismo registró en su manuscrito, que necesita para editarlo y que nunca llegan al Revisor.
 
 #### Semillas, scripts y documentación
 
@@ -201,7 +201,7 @@ Todas las variantes terminan en `@unl.edu.ec`.
 - **SC-004**. El 100 % de los eventos `LOGIN` llevan `login_method` correcto, el detalle de auditoría del Administrador lo muestra rotulado y ningún evento guarda la contraseña.
 - **SC-005**. El generador produce el resultado esperado en el 100 % de los casos de prueba (ejemplos del generador, casos límite de normalización y las cinco etapas de colisión), es determinista y resuelve altas simultáneas sin duplicar correos.
 - **SC-006**. Tras la migración sobre datos heredados, el 100 % de los correos quedan en minúsculas, el 100 % de las cuentas con correo `@unl.edu.ec` y parte local libre tienen `username` sincronizado, las restricciones existen y `makemigrations --check` no detecta cambios pendientes.
-- **SC-007**. Cero direcciones `@unl.edu.ec` y cero partes locales ajenas a la sesión en las respuestas, textos visibles, árboles accesibles y correos de aviso del lado opuesto del doble ciego, verificado en `backend/tests/reviews/test_double_blind.py`, `backend/tests/security/test_access_matrix.py` y `frontend/e2e/04-fuga-de-identidad.e2e.ts`.
+- **SC-007**. Cero direcciones `@unl.edu.ec` y cero partes locales fuera de las permitidas por FR-019 en las respuestas, textos visibles, árboles accesibles y correos de aviso del lado opuesto del doble ciego, verificado en `backend/tests/reviews/test_double_blind.py`, `backend/tests/security/test_access_matrix.py` y `frontend/e2e/04-fuga-de-identidad.e2e.ts`.
 - **SC-008**. El 100 % de las pruebas del backend, del frontend y E2E pasan, con ajustes solo de identificador de acceso y de rótulo del campo. `verify_pilot.sh` pasa con los criterios nuevos, y `check_runbook.py`, `check_docs_site.py` y `check_frontend_build.py` siguen en orden.
 
 ## Assumptions

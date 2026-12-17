@@ -163,9 +163,9 @@ description: "Tareas de implementación de la autenticación por correo instituc
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T035 [P] [US3] Ampliar `backend/tests/reviews/test_double_blind.py`:
+- [x] T035 [P] [US3] Ampliar `backend/tests/reviews/test_double_blind.py`:
   - En `test_no_identifying_value_in_any_response`, agregar `cycle.owner.username` a los secretos y exigir que toda dirección que encuentre `[a-z0-9._-]+@unl\.edu\.ec` en `reviewer_texts` sea la del propio Revisor.
-  - En `test_no_reviewer_identity_nor_confidential_comments`, buscar en `author_texts` el correo y el `username` de cada Revisor y cualquier dirección `@unl.edu.ec` distinta de la del Autor.
+  - En `test_no_reviewer_identity_nor_confidential_comments`, buscar en `author_texts` el correo y el `username` de cada Revisor y cualquier dirección `@unl.edu.ec` que no sea la del Autor ni la de un autor que él registró en el manuscrito (`ManuscriptAuthor.email`), por ejemplo `carlos.reservado@unl.edu.ec`, que sí debe poder ver y editar.
   - Si un coautor del ciclo tiene correo `@unl.edu.ec`, incluirlo como secreto.
 - [ ] T036 [P] [US3] Ampliar las comprobaciones de identidad de `backend/tests/security/test_access_matrix.py` y de `tests/reviews/test_double_blind.py::TestThreeReviewers` (desempate) con la misma búsqueda de direcciones ajenas, para todas las rutas del Revisor y del Autor de `MATRIX`.
 - [ ] T037 [P] [US3] Ampliar `backend/tests/notifications/test_phase5_notifications.py::test_the_mails_keep_the_double_blind`. El asunto y el cuerpo de cada correo de aviso no contienen direcciones `@unl.edu.ec` ni el `username` de la otra parte, y el único destinatario es el de la notificación.
@@ -173,7 +173,7 @@ description: "Tareas de implementación de la autenticación por correo instituc
 - [ ] T039 [P] [US3] Ampliar `frontend/e2e/support/env.ts` y `frontend/e2e/04-fuga-de-identidad.e2e.ts`:
   - Agregar a `AUTHOR_TOKENS` y `REVIEWER_TOKENS` los correos y las partes locales de `ACCOUNTS`.
   - Agregar `foreignInstitutionalEmails(text, own)`.
-  - En cada respuesta de la API, texto visible (`visibleText`) y árbol accesible (`page.accessibility.snapshot()` o el ayudante vigente) que recorre el flujo 10, exigir cero direcciones ajenas para la cuenta Autor–Revisor, el Revisor de Derecho y el Autor.
+  - En cada respuesta de la API, texto visible (`visibleText`) y árbol accesible (`page.accessibility.snapshot()` o el ayudante vigente) que recorre el flujo 10, exigir cero direcciones no permitidas por FR-019: para la cuenta Autor–Revisor y el Revisor de Derecho, solo la propia; para el Autor, la propia y las de los autores de su manuscrito.
 
 ### Implementation for User Story 3
 
@@ -640,8 +640,23 @@ Sin discrepancias con el plan ni tareas pendientes en la fase 4.
 
 ### Doble ciego (US3, T035 a T040)
 
-*Pendiente.*
+#### T035 · Discrepancia reproducida en el detalle del propio manuscrito
 
+El ciclo incluye un coautor con una cuenta ficticia cuyo correo es `carlos.reservado@unl.edu.ec`. La prueba del Revisor pasó. La del Autor obtuvo `200` al pedir `GET /api/v1/manuscripts/{id}/` sobre su propio manuscrito y encontró ese correo en la lista `authors`. Es el contacto que el Autor registró en la lista de coautores. T035 exige que la búsqueda sobre la respuesta solo encuentre el correo de la sesión.
+
+El inventario de T006 documenta que `ManuscriptAuthorSerializer` devuelve los contactos del propio manuscrito. El formulario de edición recarga `manuscript.authors` y exige un correo para cada autor. Quitar el correo de la respuesta también dejaría sin valor ese campo al volver a editar. El plan debe definir si la lista editable de coautores queda exceptuada de la regla o cómo se conserva la edición con el correo oculto.
+
+Se ejecutó esta selección en Docker Compose con PostgreSQL 16, `API_DOCS_ENABLED=1` y el código de `backend/` montado en `/app`. Resultado de la reproducción con datos ficticios. Pasó 1 prueba, falló 1 y se descartaron 21. pytest tardó 6,94 s y el comando completo, 29,20 s.
+
+```bash
+python -m pytest -q -p no:cacheprovider --tb=line tests/reviews/test_double_blind.py \
+  -k 'no_identifying_value_in_any_response or no_reviewer_identity_nor_confidential_comments'
+```
+
+T035 conserva ambas comprobaciones. T036–T040 y el checkpoint quedan pendientes de resolver este contrato. La reproducción solo modifica la suite de pruebas.
+
+
+**Resolución (Claude Code, 17/12/2026).** El correo de un coautor que el propio Autor registró no cruza el doble ciego: es un dato suyo, necesario para editar el manuscrito. La regla de FR-019 distingue los lados. El Revisor solo puede ver su propia dirección. El Autor puede ver la suya y las de los autores de su manuscrito, nunca las de los Revisores. Se actualizaron el Independent Test de US3, FR-019 y SC-007 de `spec.md`, R-10 de `plan.md`, y T035 y T039. No hay fuga ni cambio de código de producción.
 ### Generador y alta (US4, T041 a T047)
 
 *Pendiente.*
